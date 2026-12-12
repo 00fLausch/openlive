@@ -10,7 +10,7 @@ import { normalizeAligned } from "@openlive/shared/speech/normalize";
 import { heardOnsets } from "@openlive/shared/speech/timing";
 import type { StreamedFinal } from "./asrStream";
 import { pcmDecoder } from "./pcm";
-import { failureIsLasting, notDownloaded } from "./nativeFailure";
+import { failureIsLasting, notDownloaded, cutOff } from "./nativeFailure";
 import { toast } from "@/lib/toast";
 import { log } from "@/lib/log";
 import { telemetry } from "../telemetry";
@@ -418,6 +418,13 @@ const askWhisper = (model: string, lang: LanguageCode, files: WeightFile[]) => a
 });
 
 export function nativeSttFailed(engine: string, err: unknown, lasting = failureIsLasting(err)) {
+  // A cut or a timeout is the engine not answering in time, not refusing: a warn
+  // (never the red dev-overlay), and no claim that Whisper stood in — the
+  // fall-through in stt() lets it stand in only when it is loaded already.
+  if (cutOff(err)) {
+    log.warn("stt", `${engine} didn't answer in time:`, err);
+    return;
+  }
   (notDownloaded(err) ? log.warn : log.error)("stt", `${engine} failed, Whisper stands in:`, err);
   if (!lasting || sttFallback === engine) return;
   sttFallback = engine;

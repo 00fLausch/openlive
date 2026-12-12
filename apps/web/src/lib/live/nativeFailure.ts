@@ -11,3 +11,10 @@ export function failureIsLasting(err: unknown): boolean {
 /** The engine is not downloaded (the agent's 409): an expected fallback that
  *  Settings and the call lobby offer to fix, not an error. Pure. */
 export const notDownloaded = (err: unknown): boolean => (err as { status?: unknown } | null)?.status === 409;
+
+/** The request was cut or timed out (an abort), not refused by the engine: the
+ *  engine may be fine and simply did not answer in time. Pure. */
+export const cutOff = (err: unknown): boolean => {
+  const name = (err as { name?: unknown } | null)?.name;
+  return name === "AbortError" || name === "TimeoutError";
+};

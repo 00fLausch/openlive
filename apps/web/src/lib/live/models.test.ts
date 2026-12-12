@@ -400,6 +400,18 @@ describe("native STT fallback", () => {
     expect(models.downloadAsk()).toMatchObject({ key: "stt", state: "ask" });
   });
 
+  it("warns, never errors, when a native request is cut or times out, and claims no stand-in", async () => {
+    const { log } = await import("@/lib/log");
+    const warn = vi.spyOn(log, "warn");
+    const error = vi.spyOn(log, "error");
+    vi.stubGlobal("fetch", vi.fn(async () => { throw new DOMException("Fetch is aborted", "AbortError"); }));
+    const heard = await models.stt(new Float32Array(1600));
+    expect(heard.text).toBe("from whisper"); // Whisper stands in when it is loaded already
+    expect(warn).toHaveBeenCalledWith("stt", expect.stringContaining("didn't answer in time"), expect.any(DOMException));
+    expect(error).not.toHaveBeenCalled();
+    expect(toast).not.toHaveBeenCalled();
+  });
+
   it("waits out a slow native engine rather than falling back to a Whisper that is not loaded yet", async () => {
     // Node's own timeout signal runs on a clock the fake timers do not move.
     const timeout = vi.spyOn(AbortSignal, "timeout").mockImplementation((ms) => {
