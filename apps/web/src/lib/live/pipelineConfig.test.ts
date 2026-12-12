@@ -211,7 +211,11 @@ test("every curated language has a recommended STT and TTS engine that speaks it
 
 test("pickCompatible: from the browser defaults, every curated language", () => {
   const want: Record<string, string> = {
-    en: "kokoro", es: "supertonic", fr: "supertonic", de: "supertonic", it: "supertonic", pt: "supertonic", hi: "supertonic",
+    en: "kokoro", es: "supertonic", fr: "supertonic",
+    // German speaks through the user's Fluffy TTS server (LANGUAGE_DEFAULTS.de),
+    // not through a browser engine — the edition's explicit choice.
+    de: "fluffy",
+    it: "supertonic", pt: "supertonic", hi: "supertonic",
     zh: "kokoro-multi-v1_0", ja: "supertonic", ko: "supertonic", uk: "supertonic", ru: "supertonic",
   };
   for (const lang of LANGUAGE_CODES) {

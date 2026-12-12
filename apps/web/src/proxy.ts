@@ -5,6 +5,12 @@
 // Callers with no Origin, Referer or Sec-Fetch-Site are not browsers (Electron
 // main, scripts, tests); a browser always sends one of them on a write.
 const LOOPBACK = ["localhost", "127.0.0.1", "[::1]"];
+// The phone reaches this server through Tailscale Serve (tailnet only): those
+// host names are the user's own devices, as trusted as loopback. The checks
+// below still tie every write to the same host, so a foreign page cannot
+// borrow the name — its Origin would be its own site, not the tailnet one.
+const TAILNET = (host: string): boolean =>
+  host.endsWith(".ts.net") || /^100\.(?:6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./.test(host);
 const READS = ["GET", "HEAD", "OPTIONS"];
 // The body types a page on any site may send with no preflight.
 const SIMPLE_TYPES = ["text/plain", "application/x-www-form-urlencoded", "multipart/form-data"];
@@ -15,7 +21,8 @@ const parse = (url: string) => { try { return new URL(url); } catch { return nul
 export function refusal({ method, headers }: { method: string; headers: Headers }): { status: number; error: string } | null {
   const host = headers.get("host") ?? "";
   const forbidden = { status: 403, error: "This request did not come from OpenLive." };
-  if (!LOOPBACK.includes(parse(`http://${host}`)?.hostname ?? "")) return forbidden;
+  const hostname = parse(`http://${host}`)?.hostname ?? "";
+  if (!LOOPBACK.includes(hostname) && !TAILNET(hostname)) return forbidden;
   if (READS.includes(method)) return null;
   const site = headers.get("sec-fetch-site");
   if (site && site !== "same-origin") return forbidden;

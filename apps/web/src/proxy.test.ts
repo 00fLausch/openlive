@@ -34,6 +34,17 @@ describe("the /api proxy", () => {
     expect(refusal(req("POST", { origin: APP, "transfer-encoding": "chunked" }))?.status).toBe(415);
   });
 
+  it("lets the phone through Tailscale Serve, and refuses a foreign page borrowing the name", () => {
+    const TS_HOST = "00flausch.tailfb23ec.ts.net:8444";
+    const TS = "https://00flausch.tailfb23ec.ts.net:8444";
+    expect(refusal(req("GET", { host: TS_HOST }))).toBeNull();
+    expect(refusal(req("POST", { host: TS_HOST, origin: TS, "sec-fetch-site": "same-origin", ...json }))).toBeNull();
+    expect(refusal(req("GET", { host: "100.121.242.27:8444" }))).toBeNull(); // tailnet IP
+    // A foreign page cannot borrow the tailnet name: its Origin stays its own.
+    expect(refusal(req("POST", { host: TS_HOST, origin: "https://evil.example", "sec-fetch-site": "same-origin", ...json }))?.status).toBe(403);
+    expect(refusal(req("GET", { host: "00flausch.tailfb23ec.ts.net.evil.example" }))?.status).toBe(403);
+  });
+
   it("lets a caller that is no browser through: Electron main, scripts, tests", () => {
     expect(refusal(req("PUT", json))).toBeNull();
     expect(refusal(req("PUT", { "content-type": "text/plain", "content-length": "2" }))?.status).toBe(415);

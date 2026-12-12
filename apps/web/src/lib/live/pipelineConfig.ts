@@ -440,9 +440,14 @@ export function pickCompatible(c: PipelineConfig, lang: LanguageCode, catalog?: 
     const family = familyInfo(stage, c[stage].family);
     const browser = stage === "stt" ? "whisper" : browserTtsFallback(lang);
     const recommended = LANGUAGE_DEFAULTS[lang][stage];
+    // The language's recommended engine goes first when the current engine is
+    // agent-side already, or when the recommendation is the user's Fluffy TTS
+    // server (no download, always ready). A browser engine to a browser
+    // recommendation keeps the browser fallback first, as upstream.
+    const agentPick = recommended === "fluffy" || isNativeVariant(cur);
     const candidates = [
       ...(family ? [defaultVariant(family, lang, c.allowRestricted), ...family.variants.map((v) => v.id)] : []),
-      ...(isNativeVariant(cur) ? [recommended, browser] : [browser, recommended]),
+      ...(agentPick ? [recommended, browser] : [browser, recommended]),
       ...FAMILIES[stage].filter((f) => f.native).flatMap((f) => f.variants.map((v) => v.id)),
     ].filter((id): id is string => !!id && speaks(id, lang) && permitted(c, id));
     const to = candidates.find(ready) ?? candidates[0];
