@@ -13,7 +13,6 @@ import { SpotlightTour, useTourGate } from "@/components/SpotlightTour";
 import { AgentSelect } from "@/components/live/AgentControls";
 import { OpenLiveMark } from "@/components/OpenLiveMark";
 import { Button, Tooltip } from "@/components/ui";
-import { useAppVersion } from "@/lib/useAppVersion";
 import { useHydrated } from "@/lib/useHydrated";
 import { SETTINGS_KEYS } from "@/lib/platform";
 import { setConversationBind } from "@/lib/live/useLiveSession";
@@ -52,7 +51,6 @@ const VIEW = {
 } as const;
 
 export default function Home() {
-  const appVersion = useAppVersion();
   const liveOpen = useUi((s) => s.liveOpen);
   const setLiveOpen = useUi((s) => s.setLiveOpen);
   const openSettings = useUi((s) => s.openSettings);
@@ -208,8 +206,8 @@ export default function Home() {
               </div>
 
               <footer className="mt-6 flex shrink-0 items-center justify-center text-caption text-faint">
-                <a href="https://github.com/katipally/openlive/releases" target="_blank" rel="noreferrer" className="transition hover:text-muted-foreground">
-                  {appVersion ? `v${appVersion}` : "dev"}
+                <a href="https://github.com/00fLausch" target="_blank" rel="noreferrer" className="transition hover:text-muted-foreground">
+                  00fLausch
                 </a>
               </footer>
 

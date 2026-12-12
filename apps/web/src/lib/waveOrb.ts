@@ -2,6 +2,11 @@
 // The wave, the glass shell and the state transitions are ported from the
 // "siri" preset of github.com/LerSent001/orb (MIT, (c) 2026 LerSent001).
 //
+// The mark is a fluffy ball: fur rings its edge and two eyes and a nose sit
+// above the wave, which the shader drops to a mouth's place (decorate draws the
+// fur and face on the orb's own 2D canvas). Icon-sized orbs keep the plain
+// centred logo wave.
+//
 // Every orb on a page shares ONE WebGL2 context and copies its frame into its
 // own 2D canvas: Chromium caps live WebGL contexts per page (about 16), and a
 // page full of orbs would otherwise start losing the oldest ones.
@@ -56,7 +61,10 @@ vec2 siriBand(vec2 q, float drift, float phaseOffset, float amplitude, float mai
 
 vec3 siriFluid(vec2 p) {
   float scale = 0.74 + uA.x * 0.34;
-  vec2 q = p / scale;
+  // The wave is the mark's mouth: it rides below the eyes and nose and narrows
+  // to a mouth's width. Icon-sized orbs (tiny) keep the logo's centred wave.
+  float mouth = 1.0 - tiny;
+  vec2 q = vec2(p.x * mix(1.0, 1.6667 / max(uC.y, 0.45), mouth), p.y + 0.34 * mouth) / scale;
   float envelopeBase = cos(1.57079633 * min(abs(uC.y * (1.0 - 0.25 * tiny) * q.x), 1.0));
   float envelope = envelopeBase * envelopeBase;
   float low = 0.5 + 0.5 * cos(uW[0]);
@@ -69,7 +77,9 @@ vec3 siriFluid(vec2 p) {
   float sx = (q.x - (uW[10] * 3.4 - 1.7)) / 0.35;
   float lift = 1.0 + uD.x * 1.1 * exp(-px * px) + uD.y * 0.9 * exp(-sx * sx);
   float ripple = mix(1.0, 0.3 + 0.35 * (1.0 + cos(abs(q.x) * 5.5 - uW[6])), uD.z);
-  float amp = uC.x * lift * ripple * (1.0 + 0.2 * tiny);
+  // A mouth's wave stays shallow: the deep arch the logo rides would read as a
+  // blob over the face, not a mouth. The voice still opens it wider.
+  float amp = uC.x * lift * ripple * (1.0 + 0.2 * tiny) * mix(1.0, 0.4, mouth);
   float mainAmplitude = (0.25 + uA.z * 0.075 + low * 0.018) * amp;
   float bandAmplitude = mainAmplitude + (mid * 0.025 + high * 0.018) * amp;
   float mainY = mainAmplitude * envelope * sin(q.x * 1.1 + drift);
@@ -337,12 +347,92 @@ export function micGate() {
 export const glassBody = (cols: ArrayLike<number>, lift: number) =>
   [0.012, 0.014, 0.024].map((floor, k) => ((cols[9 + k]! * 0.65 + cols[6 + k]! * 0.35) * 0.24 + floor) * (0.7 + 0.75 * lift));
 
+const smooth01 = (x: number) => { const t = Math.min(1, Math.max(0, x)); return t * t * (3 - 2 * t); };
+const frac = (x: number) => x - Math.floor(x);
+
+/** The fluffy pass over the shader's glass: fur strands ring the ball's edge,
+ *  and — once the ball is big enough for them to read — two eyes and a nose sit
+ *  above the wave, which the shader has already dropped to a mouth's place.
+ *  Icon-sized orbs (under ~30 device px across) keep the plain glass logo.
+ *  Drawing is pure: it takes the state's sRGB palette and the seconds drawn,
+ *  so a still mark freezes in one pose and a held one keeps its last frame. */
+export function decorate(ctx: CanvasRenderingContext2D, w: number, h: number, radius: number, cols: Float32Array, t: number) {
+  const diam = radius * Math.min(w, h);
+  if (diam < 30) return;
+  const cx = w / 2, cy = h / 2, R = diam / 2;
+  const ink = `${Math.round(cols[12]! * 255)},${Math.round(cols[13]! * 255)},${Math.round(cols[14]! * 255)}`;
+  // A soft fur body first: a fuzzy ring hugging the edge, so the strands below
+  // read as fluff rather than spikes.
+  const fur = ctx.createRadialGradient(cx, cy, R * 0.9, cx, cy, R * 1.16);
+  fur.addColorStop(0, `rgba(${ink},0)`);
+  fur.addColorStop(0.45, `rgba(${ink},0.22)`);
+  fur.addColorStop(1, `rgba(${ink},0)`);
+  ctx.fillStyle = fur;
+  ctx.beginPath();
+  ctx.arc(cx, cy, R * 1.16, 0, TAU);
+  ctx.fill();
+  // Fur: short strands around the edge, their lengths wandering with time.
+  const n = Math.min(300, Math.max(90, Math.round(diam * 2.4)));
+  ctx.lineCap = "round";
+  ctx.lineWidth = Math.max(1, R * 0.022);
+  for (let i = 0; i < n; i++) {
+    const seed = frac(Math.sin(i * 127.1) * 43758.5453);
+    const a = (i / n) * TAU + (seed - 0.5) * (TAU / n);
+    const wander = Math.sin(a * 3 + t * 0.8 + seed * TAU) + Math.sin(a * 7 - t * 1.2 + seed * 9);
+    const len = R * (0.055 + 0.04 * seed + 0.03 * wander);
+    const r0 = R * 0.96, bend = a + 0.1 * (seed - 0.5) + 0.03 * Math.sin(t * 0.9 + seed * 12);
+    ctx.strokeStyle = `rgba(${ink},${0.16 + 0.22 * seed})`;
+    ctx.beginPath();
+    ctx.moveTo(cx + Math.cos(a) * r0, cy + Math.sin(a) * r0);
+    ctx.quadraticCurveTo(cx + Math.cos(bend) * (r0 + len * 0.55), cy + Math.sin(bend) * (r0 + len * 0.55),
+      cx + Math.cos(a + 0.05 * (seed - 0.5)) * (r0 + len), cy + Math.sin(a + 0.05 * (seed - 0.5)) * (r0 + len));
+    ctx.stroke();
+  }
+  if (diam < 64) return; // too small for a face to read
+  // Eyes: a blink now and then, so the mark is alive rather than a sticker.
+  const bt = t % 5.3;
+  const open = bt < 0.14 ? 0.1 + 0.9 * Math.abs(Math.cos((Math.PI * bt) / 0.14)) : 1;
+  for (const side of [-1, 1]) {
+    ctx.save();
+    ctx.translate(cx + side * 0.31 * R, cy - 0.3 * R);
+    ctx.scale(1, open);
+    ctx.beginPath();
+    ctx.ellipse(0, 0, 0.15 * R, 0.185 * R, 0, 0, TAU);
+    ctx.fillStyle = `rgba(${ink},0.96)`;
+    ctx.fill();
+    ctx.beginPath();
+    ctx.ellipse(0, 0.012 * R, 0.078 * R, 0.088 * R, 0, 0, TAU);
+    ctx.fillStyle = "rgba(9,11,20,0.92)";
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(-0.032 * R, -0.024 * R, 0.03 * R, 0, TAU);
+    ctx.fillStyle = "rgba(255,255,255,0.95)";
+    ctx.fill();
+    ctx.restore();
+  }
+  // Nose: a soft rounded triangle between the eyes and the mouth.
+  const nw = 0.13 * R, ny = cy - 0.005 * R;
+  ctx.beginPath();
+  ctx.moveTo(cx - nw / 2, ny - 0.04 * R);
+  ctx.quadraticCurveTo(cx, ny - 0.065 * R, cx + nw / 2, ny - 0.04 * R);
+  ctx.quadraticCurveTo(cx + nw * 0.46, ny + 0.032 * R, cx, ny + 0.06 * R);
+  ctx.quadraticCurveTo(cx - nw * 0.46, ny + 0.032 * R, cx - nw / 2, ny - 0.04 * R);
+  ctx.closePath();
+  ctx.fillStyle = `rgba(${ink},0.92)`;
+  ctx.fill();
+}
+
 // Without WebGL2 (no GPU, a blocklisted driver, a lost context) the orb keeps
 // its glass disc and a still wave in the state's colours, and still cross-fades.
-function drawFlat(ctx: CanvasRenderingContext2D, w: number, h: number, radius: number, cols: Float32Array, amp: number, envW: number, glow: number) {
+function drawFlat(ctx: CanvasRenderingContext2D, w: number, h: number, radius: number, cols: Float32Array, amp: number, envW: number, glow: number, t: number) {
   const rgb = (i: number, a = 1) => `rgba(${[0, 1, 2].map((k) => Math.round(cols[i * 3 + k]! * 255))},${a})`;
   const r = (radius * Math.min(w, h)) / 2, cx = w / 2, cy = h / 2;
-  const half = Math.min(r, (0.86 * r) / Math.max(envW, 0.5)), lift = 0.3 * r * Math.max(amp, 0.05);
+  // The same mouth the shader draws: the wave rides down and narrows, once the
+  // ball is past icon size (the shader's tiny ramp, 24 to 64 device px across).
+  const mouth = smooth01((radius * Math.min(w, h) - 24) / 40);
+  const my = cy + 0.34 * r * mouth;
+  const wide = Math.min(r, (0.86 * r) / Math.max(envW, 0.5));
+  const half = wide + (0.6 * r - wide) * mouth, lift = 0.3 * r * Math.max(amp, 0.05) * (1 - 0.6 * mouth);
   ctx.clearRect(0, 0, w, h);
   if (glow > 0) {
     const g = ctx.createRadialGradient(cx, cy, r, cx, cy, r * 1.25);
@@ -367,8 +457,8 @@ function drawFlat(ctx: CanvasRenderingContext2D, w: number, h: number, radius: n
   const env = (x: number) => Math.cos((Math.PI / 2) * x) ** 2;
   ctx.filter = `blur(${Math.max(0.5, r * 0.06)}px)`;
   ctx.beginPath();
-  for (let i = 0; i <= 24; i++) ctx.lineTo(cx - half + (2 * half * i) / 24, cy - lift * env(1 - (2 * i) / 24));
-  for (let i = 24; i >= 0; i--) ctx.lineTo(cx - half + (2 * half * i) / 24, cy + 0.55 * lift * env(1 - (2 * i) / 24));
+  for (let i = 0; i <= 24; i++) ctx.lineTo(cx - half + (2 * half * i) / 24, my - lift * env(1 - (2 * i) / 24));
+  for (let i = 24; i >= 0; i--) ctx.lineTo(cx - half + (2 * half * i) / 24, my + 0.55 * lift * env(1 - (2 * i) / 24));
   ctx.fillStyle = spectrum;
   ctx.fill();
   ctx.filter = "none";
@@ -377,13 +467,14 @@ function drawFlat(ctx: CanvasRenderingContext2D, w: number, h: number, radius: n
   core.addColorStop(0.5, rgb(4, 0.9));
   core.addColorStop(1, rgb(4, 0));
   ctx.fillStyle = core;
-  ctx.fillRect(cx - half, cy - Math.max(0.5, r * 0.02), 2 * half, Math.max(1, r * 0.04));
+  ctx.fillRect(cx - half, my - Math.max(0.5, r * 0.02), 2 * half, Math.max(1, r * 0.04));
   ctx.restore();
   ctx.beginPath();
   ctx.arc(cx, cy, r - 0.5, 0, TAU);
   ctx.strokeStyle = "rgba(255,255,255,0.35)";
   ctx.lineWidth = Math.max(1, r * 0.025);
   ctx.stroke();
+  decorate(ctx, w, h, radius, cols, t);
 }
 
 type Orb = { visible: boolean; w: number; h: number; dirty: boolean; wants(): boolean; draw(now: number, dt: number, live: boolean): void };
@@ -537,7 +628,7 @@ export function createWaveOrb(canvas: HTMLCanvasElement, { state = "idle" as Wav
       // Phase integrates speed over time, so a change of speed never makes the wave skip.
       advancePhase(w, dt * Math.max(speed, 0) * rate);
       for (let i = 0; i < 18; i++) cols[i] = srgb(c[i]!);
-      if (!live) return drawFlat(ctx, o.w, o.h, radius, cols, n[K.amp]!, n[K.envW]!, n[K.edgeGlow]!);
+      if (!live) return drawFlat(ctx, o.w, o.h, radius, cols, n[K.amp]!, n[K.envW]!, n[K.edgeGlow]!, clock);
       const g = gl!, l = loc!;
       g.viewport(0, 0, o.w, o.h);
       g.uniform2f(l.uSize, o.w, o.h);
@@ -550,6 +641,7 @@ export function createWaveOrb(canvas: HTMLCanvasElement, { state = "idle" as Wav
       g.drawArrays(g.TRIANGLES, 0, 3);
       ctx.clearRect(0, 0, o.w, o.h);
       ctx.drawImage(glCanvas!, 0, glCanvas!.height - o.h, o.w, o.h, 0, 0, o.w, o.h);
+      decorate(ctx, o.w, o.h, radius, cols, clock);
     },
   };
 

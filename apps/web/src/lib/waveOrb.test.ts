@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { advancePhase, glassBody, lin, MARK_POSE, micGate, mixFrame, srgb, TARGETS, transitionTo, voiceBands, WAVE_ORB_RADIUS, WAVE_ORB_STATES } from "./waveOrb";
+import { advancePhase, decorate, glassBody, lin, MARK_POSE, micGate, mixFrame, srgb, TARGETS, transitionTo, voiceBands, WAVE_ORB_RADIUS, WAVE_ORB_STATES } from "./waveOrb";
 
 describe("wave orb colour", () => {
   it("round-trips sRGB through linear light", () => {
@@ -138,6 +138,39 @@ describe("WAVE_ORB_RADIUS", () => {
     const edge = 1 / WAVE_ORB_RADIUS - 1.09; // ball radii past the widest contour
     expect(glow * Math.exp(-edge * 8.8) * 255).toBeLessThanOrEqual(1);
     expect(WAVE_ORB_RADIUS).toBeGreaterThan(0.5);
+  });
+});
+
+describe("the fluffy mark", () => {
+  // A context that records every call it receives, so the drawing itself is
+  // the assertion: fur strokes, eye ellipses, a nose path.
+  const drawn = (w: number, h: number) => {
+    const calls: string[] = [];
+    // Every method records its name; gradient factories answer a stub with the
+    // one method they are asked for.
+    const ctx = new Proxy({} as CanvasRenderingContext2D, {
+      get: (_t, prop) => () => { calls.push(String(prop)); return { addColorStop: () => {} }; },
+    });
+    decorate(ctx, w, h, WAVE_ORB_RADIUS, new Float32Array(18).fill(0.9), 0);
+    return calls;
+  };
+
+  it("rings a big ball with fur, eyes and a nose", () => {
+    const calls = drawn(300, 300);
+    expect(calls).toContain("stroke"); // the fur strands
+    expect(calls).toContain("ellipse"); // the eyes
+    expect(calls).toContain("arc"); // the glints
+    expect(calls.filter((c) => c === "quadraticCurveTo").length).toBeGreaterThan(2); // fur bends and the nose
+  });
+
+  it("leaves an icon-sized orb as the plain glass logo", () => {
+    expect(drawn(40, 40)).toHaveLength(0);
+  });
+
+  it("draws fur but no face on a ball too small for a face", () => {
+    const calls = drawn(70, 70); // ~43 device px across: fur, no eyes yet
+    expect(calls).toContain("stroke");
+    expect(calls).not.toContain("ellipse");
   });
 });
 
