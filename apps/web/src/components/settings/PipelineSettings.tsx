@@ -152,6 +152,7 @@ const ENGINE_COPY: Record<string, { title: string; desc: string }> = {
   piper: { title: "Piper", desc: "Small, clear voices, one language each." },
   "kokoro-native": { title: "Kokoro (CPU)", desc: "Kokoro on this machine's CPU, with voices in seven languages." },
   matcha: { title: "Matcha", desc: "A fast English voice from icefall." },
+  fluffy: { title: "Fluffy TTS", desc: "Dein zentraler Fluffy-TTS-Server: OmniVoice, Qwen3 oder Kitten. Engine und Stimme wählst du auf dem Server; OpenLive folgt der globalen Auswahl." },
   v6: { title: "Silero VAD v6.2", desc: "Recommended. Better at quiet voices, noisy rooms and phone-quality audio." },
   v5: { title: "Silero VAD v5", desc: "The previous model, for hardware where v6.2 misbehaves." },
   "smart-turn": { title: "Smart-Turn v3", desc: "Listens for a finished thought, not just silence. About 250 ms a check, on the CPU." },
@@ -328,9 +329,26 @@ function EngineChoice({ id, active, streaming, note, where, status, unsupported,
   );
 }
 
+/** Fluffy TTS runs on the user's central server — nothing to download or remove
+ *  here; this shows whether the server answers and which engine it speaks with. */
+function FluffyServerRow({ fallback }: { fallback: string }) {
+  const { data, isError } = useQuery({
+    queryKey: ["fluffy-status"],
+    queryFn: async () => (await fetch("/api/voice/fluffy/status")).json() as
+      Promise<{ reachable?: boolean; configured?: boolean; selected?: { engine_id?: string } | null }>,
+    refetchInterval: 15000,
+  });
+  if (!data) return <StatusDot tone={isError ? "danger" : "muted"}>{isError ? "Fluffy-TTS-Server nicht erreichbar" : "Checking…"}</StatusDot>;
+  return data.reachable && data.configured
+    ? <StatusDot tone="success">Fluffy-TTS-Server erreichbar · spricht mit {data.selected?.engine_id ?? "Serverwahl"}</StatusDot>
+    : <StatusDot tone="danger">Fluffy-TTS-Server nicht erreichbar — Anrufe nutzen für den Moment {fallback}.</StatusDot>;
+}
+
 /** Download, progress, cancel and remove for the selected native engine. Until
  *  it is installed the runtime uses `fallback`, and this says so. */
 function NativeEngineRow({ id, fallback, accel = true }: { id: string; fallback: string; accel?: boolean }) {
+  // Fluffy TTS is the user's server, not a download: no catalog row, no files.
+  if (id === "fluffy") return <FluffyServerRow fallback={fallback} />;
   const qc = useQueryClient();
   const { data, isError, refetch, isFetching } = useNativeEngines();
   const job = useEngineJobs((s) => s[id]);

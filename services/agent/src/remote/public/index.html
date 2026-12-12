@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Open Live · Fluffy Edition</title>
+  <!-- Absolute paths: the page is served at /remote (no trailing slash), where
+       relative links would resolve to the root and miss the agent's routes. -->
+  <link rel="stylesheet" href="/remote/style.css">
+</head>
+<body>
+  <header>
+    <h1>Open Live <span>Fluffy Edition</span></h1>
+    <div id="chip" class="chip">getrennt</div>
+  </header>
+
+  <div id="connectbar">
+    <input id="token" type="password" placeholder="Token" autocomplete="off" inputmode="text">
+    <button id="connect">Verbinden</button>
+  </div>
+
+  <main id="bubbles" aria-live="polite"></main>
+
+  <div id="camTile" hidden>
+    <video id="cam" playsinline muted></video>
+    <div class="camrow">
+      <button id="camFlip">Kamera wechseln</button>
+      <button id="camLook">Schauen</button>
+      <button id="camToggle">Kamera: aus</button>
+    </div>
+  </div>
+
+  <footer>
+    <button id="hear" class="big">Hören: aus</button>
+    <button id="ptt" class="big">Hold to talk</button>
+    <button id="stop" class="big danger">Stopp</button>
+  </footer>
+
+  <div id="toast" hidden></div>
+  <script src="/remote/app.js"></script>
+</body>
+</html>

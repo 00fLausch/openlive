@@ -230,7 +230,8 @@ test("pickCompatible: from native engines, every curated language, with and with
   const offline: Record<string, [string, string]> = {
     en: ["parakeet-0.6b-v2-int8", "pocket-int8"],
     es: ["parakeet-0.6b-v3-int8", "kokoro-multi-v1_0"], fr: ["parakeet-0.6b-v3-int8", "kokoro-multi-v1_0"],
-    de: ["parakeet-0.6b-v3-int8", "piper-de_DE-thorsten-medium-int8"], it: ["parakeet-0.6b-v3-int8", "kokoro-multi-v1_0"],
+    // German speaks through the user's Fluffy TTS server ( LANGUAGE_DEFAULTS.de ).
+    de: ["parakeet-0.6b-v3-int8", "fluffy"], it: ["parakeet-0.6b-v3-int8", "kokoro-multi-v1_0"],
     pt: ["parakeet-0.6b-v3-int8", "kokoro-multi-v1_0"], hi: ["nemotron-3.5-160ms-int8", "kokoro-multi-v1_0"],
     zh: ["nemotron-3.5-160ms-int8", "kokoro-multi-v1_0"], ja: ["nemotron-3.5-160ms-int8", "supertonic"], ko: ["nemotron-3.5-160ms-int8", "supertonic"],
     uk: ["parakeet-0.6b-v3-int8", "supertonic"], ru: ["parakeet-0.6b-v3-int8", "supertonic"],
@@ -251,7 +252,9 @@ test("pickCompatible: from native engines, every curated language, with and with
   ]);
   assert.equal(pickCompatible(native, "hi", catalog).cfg.stt.variant, "nemotron-3.5-160ms-int8");
   const zh = pickCompatible(native, "zh", catalog);
-  assert.deepEqual(zh.changes.find((c) => c.stage === "tts"), { stage: "tts", from: "pocket-int8", to: "kokoro-multi-v1_0", needsDownload: true });
+  // No browser voice speaks Chinese and the catalog's Kokoro-multi is not there:
+  // the Fluffy TTS server needs no download, so it takes the switch.
+  assert.deepEqual(zh.changes.find((c) => c.stage === "tts"), { stage: "tts", from: "pocket-int8", to: "fluffy", needsDownload: false });
   // Staying in a family: Parakeet v2 → v3 when v3 is there.
   const withV3 = [{ variants: [{ id: "parakeet-0.6b-v3-int8", installed: true }] }];
   assert.equal(pickCompatible(native, "fr", withV3).cfg.stt.variant, "parakeet-0.6b-v3-int8");

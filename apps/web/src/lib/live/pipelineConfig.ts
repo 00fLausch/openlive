@@ -295,6 +295,10 @@ export const TTS_FAMILIES: EngineFamilyInfo[] = [
     defaultVariant: "kokoro-multi-v1_0",
   },
   { id: "matcha", stage: "tts", name: "Matcha", native: true, note: "Apache 2.0", variants: one("matcha-en-ljspeech", EN), defaultVariant: "matcha-en-ljspeech" },
+  // Not a downloaded engine: it runs on the user's central Fluffy TTS server
+  // (services/agent/src/voice/fluffy.ts) and follows that server's own global
+  // engine/voice selection. The agent's catalog never lists it (web-catalog.test).
+  { id: "fluffy", stage: "tts", name: "Fluffy TTS", native: true, note: "Auf deinem Fluffy-TTS-Server", variants: [{ id: "fluffy", languages: ALL }], defaultVariant: "fluffy" },
 ];
 
 const FAMILIES: Record<Stage, EngineFamilyInfo[]> = { stt: STT_FAMILIES, tts: TTS_FAMILIES };
@@ -349,7 +353,7 @@ export const LANGUAGE_DEFAULTS: Record<LanguageCode, Record<Stage, string>> = {
   en: { stt: "parakeet-0.6b-v2-int8", tts: "kokoro" },
   es: { stt: "parakeet-0.6b-v3-int8", tts: "kokoro-multi-v1_0" },
   fr: { stt: "parakeet-0.6b-v3-int8", tts: "kokoro-multi-v1_0" },
-  de: { stt: "parakeet-0.6b-v3-int8", tts: "piper-de_DE-thorsten-medium-int8" },
+  de: { stt: "parakeet-0.6b-v3-int8", tts: "fluffy" },
   it: { stt: "parakeet-0.6b-v3-int8", tts: "kokoro-multi-v1_0" },
   pt: { stt: "parakeet-0.6b-v3-int8", tts: "kokoro-multi-v1_0" },
   hi: { stt: "nemotron-3.5-160ms-int8", tts: "kokoro-multi-v1_0" },
@@ -424,7 +428,9 @@ export interface EngineChange { stage: Stage; from: string; to: string; needsDow
  */
 export function pickCompatible(c: PipelineConfig, lang: LanguageCode, catalog?: NativeCatalog): { cfg: PipelineConfig; changes: EngineChange[]; unsupported: Stage[] } {
   const installed = catalog && new Set(catalog.flatMap((f) => f.variants.filter((v) => v.installed).map((v) => v.id)));
-  const ready = (id: string) => !installed || !isNativeVariant(id) || installed.has(id);
+  // Fluffy TTS is the user's server, not a download: the catalog never lists it
+  // and there is nothing to fetch, so a language switch may pick it right away.
+  const ready = (id: string) => id === "fluffy" || !installed || !isNativeVariant(id) || installed.has(id);
   let cfg: PipelineConfig = { ...c, language: lang };
   const changes: EngineChange[] = [];
   const unsupported: Stage[] = [];

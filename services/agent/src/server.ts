@@ -20,13 +20,23 @@ await ensureSeedProviders(); // top-level await: seed before serving so first re
 const AGENT_SECRET = process.env.OPENLIVE_AGENT_SECRET?.trim() || "";
 const WEB_ORIGIN = process.env.WEB_PUBLIC_URL?.trim() || "http://localhost:3000";
 
+// The phone remote (/remote): its own token-gated surface. Page and WebSocket
+// arrive through Tailscale Serve, whose Host is the tailnet name, so the remote
+// paths skip the loopback gate below and OPENLIVE_REMOTE_TOKEN guards them
+// instead (the WebSocket checks it in remote/ws.ts).
+const REMOTE_TOKEN = process.env.OPENLIVE_REMOTE_TOKEN?.trim() || "";
+const isRemote = (p: string) => REMOTE_TOKEN !== "" && (p === "/remote" || p.startsWith("/remote/"));
+
 const app = new Hono();
 app.use("*", cors({ origin: WEB_ORIGIN }));
 // With no secret (local dev) the port is the only gate, as on /live.
-app.use("*", async (c, next) => (!AGENT_SECRET && foreignRequest(c.req.method, c.req.header("host"), c.req.header("origin")) ? c.json({ error: "forbidden" }, 403) : next()));
+app.use("*", async (c, next) => {
+  if (isRemote(c.req.path)) return next();
+  return (!AGENT_SECRET && foreignRequest(c.req.method, c.req.header("host"), c.req.header("origin")) ? c.json({ error: "forbidden" }, 403) : next());
+});
 app.use("*", async (c, next) => {
   // A browser lands on the OAuth callback with no way to send the secret; its single-use state guards it.
-  if (!AGENT_SECRET || c.req.path === "/health" || c.req.path === OAUTH_CALLBACK_PATH) return next();
+  if (!AGENT_SECRET || isRemote(c.req.path) || c.req.path === "/health" || c.req.path === OAUTH_CALLBACK_PATH) return next();
   if (c.req.header("x-openlive-secret") !== AGENT_SECRET) return c.json({ error: "unauthorized" }, 401);
   return next();
 });
@@ -37,6 +47,9 @@ app.get("/health", (c) => c.json({ ok: true }));
 // Lazy import keeps sherpa-onnx (native addon) out of the boot path.
 const { voiceRoutes } = await import("./voice/routes.js");
 app.route("/voice", voiceRoutes);
+// The phone remote: page + static assets (its WebSocket upgrade is branched in live/ws.ts).
+const { remoteRoutes } = await import("./remote/routes.js");
+app.route("/remote", remoteRoutes);
 // Where native speech runs depends on this machine; the probe runs off the boot path (voice/device.ts).
 void import("./voice/accel.js").then((a) => a.refreshDevice()).catch((e) => log.warn("voice", "device probe:", e));
 

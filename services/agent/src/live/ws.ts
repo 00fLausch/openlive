@@ -5,6 +5,7 @@ import { languageSchema } from "@openlive/shared";
 import { LiveSession } from "./session.js";
 import { FlowLiveSession } from "./flow-ws.js";
 import { upgradeAsrStream } from "../voice/native.js";
+import { tryRemoteUpgrade } from "../remote/ws.js";
 
 // Constant-time equality that also hides length differences.
 function secretMatches(given: string | undefined, expected: string): boolean {
@@ -41,6 +42,8 @@ export function attachLiveWs(server: Server): WebSocketServer {
   server.on("upgrade", (req, socket, head) => {
     let url: URL;
     try { url = new URL(req.url ?? "", "http://localhost"); } catch { socket.destroy(); return; }
+    // The phone remote rides the same server and the same upgrade event.
+    if (tryRemoteUpgrade(req, socket, head, url, wss)) return;
     if (url.pathname !== "/live" && url.pathname !== "/voice/stream") { socket.destroy(); return; }
     // Two trusted callers: the web proxy (holds the secret, sends the header)
     // and the desktop renderer (browser WebSocket can't set headers → ?token=).

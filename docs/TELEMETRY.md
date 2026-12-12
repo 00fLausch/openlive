@@ -839,7 +839,7 @@ The Values cells link here for the long lists.
 
 ### Text-to-speech families
 
-`kokoro`, `supertonic`, `clone`, `pocket`, `kitten`, `piper`, `kokoro-native`, `matcha`
+`kokoro`, `supertonic`, `clone`, `pocket`, `kitten`, `piper`, `kokoro-native`, `matcha`, `fluffy`
 
 ### Voice engine families
 

@@ -1,4 +1,5 @@
 import { createWriteStream, existsSync, mkdirSync, readdirSync, renameSync, rmSync, statSync } from "node:fs";
+import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { pipeline } from "node:stream/promises";
 import { Readable } from "node:stream";
@@ -326,12 +327,35 @@ export const nativeEngine = (id: string | undefined): NativeEngine | undefined =
 /** "en-US" and "EN" read as "en". Null when absent, so the engine picks. */
 export const langCode = (lang: string | undefined | null) => lang?.trim() ? lang.trim().toLowerCase().split(/[-_]/)[0]! : null;
 
-export const engineDir = (id: string) => resolve(DATA_DIR, "models", id);
+/**
+ * In-place model reuse: an engine whose files already exist elsewhere on this
+ * machine points at that copy instead of downloading a second one. Parakeet
+ * TDT 0.6B v3 INT8 references the Hermes copy Local Voice already uses
+ * (%LOCALAPPDATA%\hermes\models\parakeet-v3-int8). OPENLIVE_ENGINE_DIR_<ID>
+ * (id uppercased, other characters as "_") sets the dir for any engine; an
+ * empty value disables the reference and restores the normal download path.
+ */
+export function engineDirOverride(id: string): string | null {
+  const key = `OPENLIVE_ENGINE_DIR_${id.replace(/[^A-Za-z0-9]/g, "_").toUpperCase()}`;
+  const env = process.env[key]?.trim();
+  if (env !== undefined) return env === "" ? null : env;
+  if (id === "parakeet-0.6b-v3-int8") {
+    const local = process.env.LOCALAPPDATA?.trim() || join(homedir(), "AppData", "Local");
+    const hermes = resolve(local, "hermes", "models", "parakeet-v3-int8");
+    const files = ["encoder.int8.onnx", "decoder.int8.onnx", "joiner.int8.onnx", "tokens.txt"];
+    if (files.every((f) => existsSync(join(hermes, f)))) return hermes;
+  }
+  return null;
+}
+
+export const engineDir = (id: string) => engineDirOverride(id) ?? resolve(DATA_DIR, "models", id);
 
 // Engines downloaded before variants existed live under their old id: move
-// them to the variant's dir once, so nothing downloads twice.
+// them to the variant's dir once, so nothing downloads twice. An in-place
+// reference is never moved or removed.
 for (const e of NATIVE_ENGINES) {
   if (!e.legacyId) continue;
+  if (engineDirOverride(e.legacyId) || engineDirOverride(e.id)) continue;
   rmSync(`${engineDir(e.legacyId)}.part`, { recursive: true, force: true });
   if (existsSync(engineDir(e.legacyId)) && !existsSync(engineDir(e.id))) {
     try { renameSync(engineDir(e.legacyId), engineDir(e.id)); } catch { /* left in place; the variant shows as not downloaded */ }
@@ -405,6 +429,8 @@ export function sherpaConfig(e: NativeEngine, { provider, numThreads }: Accel): 
  *  expected file is there, so a failed, aborted, or killed download never
  *  leaves a half-installed engine (a stale .part is wiped by the next try). */
 export async function downloadEngine(e: NativeEngine, onBytes: (n: number) => void, signal: AbortSignal): Promise<void> {
+  const inPlace = engineDirOverride(e.id);
+  if (inPlace) throw new Error(`${e.id} is referenced in place at ${inPlace}; downloading is disabled`);
   const dir = engineDir(e.id);
   const part = `${dir}.part`;
   rmSync(part, { recursive: true, force: true });

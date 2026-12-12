@@ -9,7 +9,8 @@ import { extract } from "tar";
 import unbzip2 from "unbzip2-stream";
 import { PATHS, listVoiceProfiles, createVoiceProfile, deleteVoiceProfile, renameVoiceProfile } from "@openlive/db";
 import { modelInstalled, modelDiskBytes, synthesize, unloadEngine, VOICE_MODEL_DIR, VOICE_PROFILE_DIR } from "./engine.js";
-import { NATIVE_ENGINES, NATIVE_FAMILIES, nativeEngine, onOrt, engineInstalled, engineDiskBytes, engineDir, downloadEngine, langCode, speakable, type EngineVoice, type NativeEngine } from "./native-models.js";
+import { NATIVE_ENGINES, NATIVE_FAMILIES, nativeEngine, onOrt, engineInstalled, engineDiskBytes, engineDir, engineDirOverride, downloadEngine, langCode, speakable, type EngineVoice, type NativeEngine } from "./native-models.js";
+import { FLUFFY_ENGINE_ID, fluffyConfigured, fluffySpeak, fluffyStatus, pcm16ToFloat32 } from "./fluffy.js";
 import { pcmBytes, pcmFromBytes, SAMPLE_RATE } from "./pcm.js";
 import { benchState, rebench, speak, transcribe, unloadNative } from "./native.js";
 import { accelStatus, currentDevice, providersFor, setOverride, type Override } from "./accel.js";
@@ -264,11 +265,53 @@ voiceRoutes.post("/engines/:id/download", (c) => {
 voiceRoutes.delete("/engines/:id", (c) => {
   const e = nativeEngine(c.req.param("id"));
   if (!e) return c.json({ error: "unknown engine" }, 400);
+  const inPlace = engineDirOverride(e.id);
+  if (inPlace) return c.json({ error: "engine-in-place", message: `${e.name} is referenced in place (${inPlace}); delete that copy or clear the override instead` }, 409);
   engineDownloads.get(e.id)?.abort();
   unloadNative(e);
   rmSync(engineDir(e.id), { recursive: true, force: true });
   return c.json({ ok: true });
 });
+
+// ── Fluffy TTS (fluffy.ts) ───────────────────────────────────────────────────
+// The user's central TTS server. It is not a downloaded engine and never joins
+// NATIVE_FAMILIES: it follows the server's own global engine/voice selection,
+// so an OpenLive call carries only text, language and speed. Reachability and
+// the current selection are shown here; synthesis runs through `engine: "fluffy"`
+// on POST /tts like any other engine.
+voiceRoutes.get("/fluffy/status", async (c) => c.json(await fluffyStatus()));
+
+async function fluffyTts(body: { text?: string; speed?: number; lang?: string }, signal: AbortSignal): Promise<Response> {
+  if (!fluffyConfigured()) {
+    return Response.json({ error: "fluffy-unconfigured", message: "Set OPENLIVE_FLUFFY_KEY (and optionally OPENLIVE_FLUFFY_URL) in the agent's .env to use Fluffy TTS." }, { status: 409 });
+  }
+  if (!body.text?.trim()) return Response.json({ error: "text required" }, { status: 400 });
+  const text = speakable(body.text);
+  if (text.length > TTS_MAX_CHARS) return Response.json({ error: `text is longer than ${TTS_MAX_CHARS} characters` }, { status: 413 });
+  // Nothing left to say (a lone emoji): silence, not an error the client would count.
+  if (!text) return new Response(new Uint8Array(0), { headers: { "Content-Type": "application/octet-stream" } });
+  const speed = Math.min(2, Math.max(0.5, Number(body.speed) || 1));
+  const lang = langCode(body.lang) ?? undefined;
+
+  let out!: ReadableStreamDefaultController<Uint8Array>;
+  const audio = new ReadableStream<Uint8Array>({ start: (ctrl) => { out = ctrl; }, cancel: () => job.cancel() });
+  const job = fluffySpeak(text, {
+    lang, speed, signal,
+    onChunk: (pcm16) => { try { out.enqueue(pcmBytes(pcm16ToFloat32(pcm16))); } catch { /* client gone */ } },
+  });
+  if (signal.aborted) job.cancel();
+  else signal.addEventListener("abort", job.cancel, { once: true });
+  job.done.then(() => { try { out.close(); } catch { /* closed */ } }, (err) => {
+    log.error("voice", "fluffy tts:", err);
+    try { out.error(err); } catch { /* closed */ }
+  });
+  try {
+    const sampleRate = await job.started;
+    return new Response(audio, { headers: { "Content-Type": "application/octet-stream", "x-sample-rate": String(sampleRate) } });
+  } catch (err) {
+    return Response.json({ error: String((err as Error)?.message ?? err) }, { status: 502 });
+  }
+}
 
 // Where native speech runs on this device (accel.ts): the device profile, and
 // per installed engine its provider, threads, the user's override and the
@@ -378,6 +421,9 @@ voiceRoutes.post("/addressee", bodyLimit({ maxSize: 64 * 1024, onError: (c) => c
  *  A voice that does not speak `lang` gives way to the first one that does:
  *  kokoro's af_heart reading Spanish lost its first words (measured 2026-09-24). */
 async function nativeTts(body: { engine?: string; text?: string; voice?: string; speed?: number; lang?: string }, signal: AbortSignal): Promise<Response> {
+  // Fluffy TTS is the user's central server, not a downloaded engine: it follows
+  // the server's own global selection and streams PCM like the native engines.
+  if (body.engine === FLUFFY_ENGINE_ID) return fluffyTts(body, signal);
   const e = nativeEngine(body.engine);
   if (e?.kind !== "tts") return Response.json({ error: "unknown text-to-speech engine" }, { status: 400 });
   if (!body.text?.trim()) return Response.json({ error: "text required" }, { status: 400 });

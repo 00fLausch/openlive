@@ -26,7 +26,9 @@ const shape = (f: { id: string; variants: { id: string; languages: readonly stri
 });
 
 test("the web's native engine families match the agent's, variant for variant", () => {
-  const web = [...STT_FAMILIES, ...TTS_FAMILIES].filter((f) => f.native).map(shape);
+  // Fluffy TTS is deliberately not among them: it is not a downloaded sherpa
+  // engine but the user's central TTS server (services/agent/src/voice/fluffy.ts).
+  const web = [...STT_FAMILIES, ...TTS_FAMILIES].filter((f) => f.native && f.id !== "fluffy").map(shape);
   // The voiceprint and the side talk check are no stage of their own: the web names their variants in VOICEPRINT_ENGINE and ADDRESSEE_ENGINE.
   const own = NATIVE_FAMILIES.filter((f) => !f.browser && f.kind !== "speaker" && f.kind !== "addressee");
   expect(web).toEqual(own.map(shape));
