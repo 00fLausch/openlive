@@ -90,7 +90,11 @@ export class AudioPlayer {
     src.buffer = buf;
     src.connect(this.dcBlock!); // → MediaStreamDestination → <audio> (AEC-visible), and the analyser tap
     const prevEnd = this.nextAt;
-    const startAt = Math.max(ctx.currentTime + 0.02, prevEnd);
+    // Steady streaming schedules just ahead; after a gap (a jittery link, a barge-in
+    // flush) it buffers deeper, so the next chunk meets a running queue instead of an
+    // underrun — the crackle a phone over a tunneled link kept hearing.
+    const lead = prevEnd <= ctx.currentTime ? 0.15 : 0.03;
+    const startAt = Math.max(ctx.currentTime + lead, prevEnd);
     src.start(startAt);
     // Chromium sometimes keeps repeating a resampled (24 kHz in a 48 kHz context)
     // buffer's last 128-frame quantum after it ends, a buzz of up to ~5 s under the

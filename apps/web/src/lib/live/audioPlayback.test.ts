@@ -44,13 +44,14 @@ test("each chunk stops exactly at its end, goes through the DC block, and ahead(
   p.play(new Float32Array(12000), 0);
   const ctx = (p as unknown as { ctx: FakeContext; dcBlock: unknown }).ctx;
   const [a, b] = ctx.sources;
-  assert.equal(a!.startAt, 0.02);
-  assert.equal(a!.stopAt, 1.02);
-  assert.equal(b!.startAt, 1.02);
-  assert.equal(b!.stopAt, 1.52);
+  // The first chunk after a gap buffers deeper (0.15 s), the queued one just joins:
+  assert.equal(a!.startAt, 0.15);
+  assert.equal(a!.stopAt, 1.15);
+  assert.equal(b!.startAt, 1.15);
+  assert.equal(b!.stopAt, 1.65);
   assert.deepEqual(a!.to, [(p as unknown as { dcBlock: unknown }).dcBlock]);
-  ctx.currentTime = 0.52;
-  assert.equal(p.ahead(), 1);
+  ctx.currentTime = 0.65;
+  assert.ok(Math.abs(p.ahead() - 1) < 1e-6); // the queued half plus the running one
   p.flush(1);
   assert.equal(p.ahead(), 0);
 });

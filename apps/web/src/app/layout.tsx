@@ -39,6 +39,10 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   return (
     <html lang="en" suppressHydrationWarning className={`${geistSans.variable} ${geistMono.variable}`}>
       <head>
+        {/* The phone renders the page at its own width: without this meta the view
+            stays at desktop width, Chrome zooms out and zooms in on taps, and
+            panels anchored near a screen edge fall half off it. */}
+        <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
         {/* Before the first paint: the desktop shell says which look this window
             wears, so a glass window never flashes flat. lib/look.ts takes over. */}
         <script dangerouslySetInnerHTML={{ __html: BOOT_LOOK }} />

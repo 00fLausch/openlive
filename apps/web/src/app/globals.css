@@ -1,5 +1,11 @@
 @import "tailwindcss";
 
+/* ─── Touch ─────────────────────────────────────────────────────────────────
+   On a phone a tap must not zoom: tapping a control stays in the page (pan and
+   pinch keep working). Chrome's double-tap zoom otherwise leaps into whatever
+   gets tapped twice, which on a voice call is everything. */
+*, *::before, *::after { touch-action: manipulation; }
+
 /* ─── OpenLive design tokens ───────────────────────────────────────────────
    Token *names* are mapped to CSS custom properties via @theme inline, so the
    Tailwind utilities (bg-card, text-accent, …) resolve to var() at runtime.

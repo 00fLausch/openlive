@@ -81,6 +81,7 @@ const PARTIAL_MS = 500;      // min gap between interim transcriptions
 const ONSET_GRACE_MS = 250;  // agent's own first syllable can't self-trigger barge-in
 const MIN_UTTER_SAMPLES = 16000 * 0.25; // ignore <0.25s blips
 const RMS_GATE = 0.006;      // reject near-silence; low enough to hear a soft talker
+const ECHO_TAIL_MS = 700;    // the reply's own voice still reaching the mic after its last audio (Bluetooth adds hundreds of ms)
 // vad-web 0.0.31 starts a segment preSpeechPadMs (default 800) before speech was
 // detected, in 512-sample (32 ms) frames: 25 of them plus the frame that tripped it.
 // A streamed utterance sends the same audio from the same point.
@@ -543,7 +544,12 @@ export class VoiceEngine {
     // in-flight turn AND the agent's execution (the server aborts the turn, which
     // fires ACP session/cancel). The onset grace applies only while speaking, so the
     // agent's own first syllable (echoed through the mic) can't self-trigger.
-    const speaking = this.phase === "speaking" || this.player.playing();
+    // The reply's tail still reaching the mic after its last audio (Bluetooth adds
+    // hundreds of ms): its voice is echo, not a turn — unless the user is answering
+    // an ask, where their speech is real. Without this, a leak past the reply's end
+    // counts as a turn, cuts the reply that leaks next, and the loop stutters.
+    const tail = !this.tentative && this.agentSoundAt > 0 && performance.now() - this.agentSoundAt < ECHO_TAIL_MS;
+    const speaking = this.phase === "speaking" || this.player.playing() || tail;
     const thinking = this.phase === "thinking";
     // Playback-aware gate: on SPEAKERS the browser's AEC leaks some of the agent's
     // own voice back into the mic. While agent audio is playing, require the mic's
