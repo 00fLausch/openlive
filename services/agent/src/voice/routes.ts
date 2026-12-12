@@ -10,7 +10,7 @@ import unbzip2 from "unbzip2-stream";
 import { PATHS, listVoiceProfiles, createVoiceProfile, deleteVoiceProfile, renameVoiceProfile } from "@openlive/db";
 import { modelInstalled, modelDiskBytes, synthesize, unloadEngine, VOICE_MODEL_DIR, VOICE_PROFILE_DIR } from "./engine.js";
 import { NATIVE_ENGINES, NATIVE_FAMILIES, nativeEngine, onOrt, engineInstalled, engineDiskBytes, engineDir, engineDirOverride, downloadEngine, langCode, speakable, type EngineVoice, type NativeEngine } from "./native-models.js";
-import { FLUFFY_ENGINE_ID, fluffyConfigured, fluffySpeak, fluffyStatus, pcm16ToFloat32 } from "./fluffy.js";
+import { FLUFFY_ENGINE_ID, fluffyConfigured, fluffySpeak, fluffyStatus, fluffyVoices, pcm16ToFloat32 } from "./fluffy.js";
 import { pcmBytes, pcmFromBytes, SAMPLE_RATE } from "./pcm.js";
 import { benchState, rebench, speak, transcribe, unloadNative } from "./native.js";
 import { accelStatus, currentDevice, providersFor, setOverride, type Override } from "./accel.js";
@@ -281,7 +281,15 @@ voiceRoutes.delete("/engines/:id", (c) => {
 // on POST /tts like any other engine.
 voiceRoutes.get("/fluffy/status", async (c) => c.json(await fluffyStatus()));
 
-async function fluffyTts(body: { text?: string; speed?: number; lang?: string }, signal: AbortSignal): Promise<Response> {
+// The server's voice library, for the Voice page's picker: which voices exist,
+// and which of them the engine the server currently speaks with can carry.
+voiceRoutes.get("/fluffy/voices", async (c) => {
+  if (!fluffyConfigured()) return Response.json({ error: "fluffy-unconfigured", message: "Set OPENLIVE_FLUFFY_KEY (and optionally OPENLIVE_FLUFFY_URL) in the agent's .env to use Fluffy TTS." }, { status: 409 });
+  try { return c.json(await fluffyVoices()); }
+  catch (e) { return Response.json({ error: `voice list failed: ${String((e as Error)?.message ?? e)}` }, { status: 502 }); }
+});
+
+async function fluffyTts(body: { text?: string; speed?: number; lang?: string; voice?: string }, signal: AbortSignal): Promise<Response> {
   if (!fluffyConfigured()) {
     return Response.json({ error: "fluffy-unconfigured", message: "Set OPENLIVE_FLUFFY_KEY (and optionally OPENLIVE_FLUFFY_URL) in the agent's .env to use Fluffy TTS." }, { status: 409 });
   }
@@ -292,11 +300,12 @@ async function fluffyTts(body: { text?: string; speed?: number; lang?: string },
   if (!text) return new Response(new Uint8Array(0), { headers: { "Content-Type": "application/octet-stream" } });
   const speed = Math.min(2, Math.max(0.5, Number(body.speed) || 1));
   const lang = langCode(body.lang) ?? undefined;
+  const voice = body.voice?.trim() || undefined;
 
   let out!: ReadableStreamDefaultController<Uint8Array>;
   const audio = new ReadableStream<Uint8Array>({ start: (ctrl) => { out = ctrl; }, cancel: () => job.cancel() });
   const job = fluffySpeak(text, {
-    lang, speed, signal,
+    lang, speed, voice, signal,
     onChunk: (pcm16) => { try { out.enqueue(pcmBytes(pcm16ToFloat32(pcm16))); } catch { /* client gone */ } },
   });
   if (signal.aborted) job.cancel();

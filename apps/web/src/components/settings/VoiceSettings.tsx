@@ -49,9 +49,24 @@ function VoicePicker() {
   const [busy, setBusy] = useState<string | null>(null);
   const list = useRef<HTMLDivElement>(null);
   const clone = cfg.tts.family === "clone";
+  const fluffy = cfg.tts.family === "fluffy";
   const { data: allProfiles = [], isLoading } = useQuery<{ id: string; name: string }[]>({
     queryKey: ["voice-profiles"], enabled: clone, queryFn: async () => {
       const r = await fetch("/api/voice/profiles");
+      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      return r.json();
+    },
+  });
+  // Fluffy's voices live on the user's server, not in the agent's catalog: the
+  // server's library, cut to the engine it currently speaks with.
+  const { data: fluffyStatus } = useQuery<{ reachable?: boolean; configured?: boolean; selected?: { engine_id?: string } | null }>({
+    queryKey: ["fluffy-status"], enabled: fluffy, refetchInterval: 15_000,
+    queryFn: async () => (await fetch("/api/voice/fluffy/status")).json(),
+  });
+  const { data: fluffyVoices = [] } = useQuery<{ id: string; name: string; language: string | null; kind: string; compatible: { engine_id: string }[] }[]>({
+    queryKey: ["fluffy-voices"], enabled: fluffy,
+    queryFn: async () => {
+      const r = await fetch("/api/voice/fluffy/voices");
       if (!r.ok) throw new Error(`HTTP ${r.status}`);
       return r.json();
     },
@@ -60,15 +75,24 @@ function VoicePicker() {
   const engine = familyInfo("tts", cfg.tts.family) ?? TTS_FAMILIES[0]!;
   const native = isNativeVariant(cfg.tts.variant);
   const status = variantStatus(engines, cfg.tts.variant);
-  const unplayable = native && !status?.installed;
+  const fluffyDown = fluffy && fluffyStatus !== undefined && !(fluffyStatus.reachable && fluffyStatus.configured);
+  const unplayable = fluffy ? fluffyDown : native && !status?.installed;
+  const fluffyEngine = fluffyStatus?.selected?.engine_id;
 
   // A native engine without a static list names its voices in the agent's
   // catalog, cut to the session language; "" lets the agent pick one.
   const rows: VoiceRow[] = clone
     ? allProfiles.filter((p) => !pending.has(`voice:${p.id}`)).map((p) => ({ id: p.id, name: p.name, detail: "Your recording" }))
-    : engine.voices?.map((v) => ({ id: v.id, name: v.name, detail: `${v.accent} · ${v.gender}` }))
-      ?? [{ id: "", name: "Default for the language", detail: "The engine picks one that speaks it" },
-        ...voiceMenu(status?.voices ?? [], cfg.language).map((v) => ({ id: v.id, name: v.name, detail: [v.group, v.gender].filter(Boolean).join(" · ") }))];
+    : fluffy
+      ? [
+        { id: "", name: "Default for the language", detail: "The voice the Fluffy TTS server has chosen" },
+        ...fluffyVoices
+          .filter((v) => !fluffyEngine || v.compatible.some((c) => c.engine_id === fluffyEngine))
+          .map((v) => ({ id: v.id, name: v.name, detail: [v.language, v.kind === "reference" ? "recording" : "built-in"].filter(Boolean).join(" · ") })),
+      ]
+      : engine.voices?.map((v) => ({ id: v.id, name: v.name, detail: `${v.accent} · ${v.gender}` }))
+        ?? [{ id: "", name: "Default for the language", detail: "The engine picks one that speaks it" },
+          ...voiceMenu(status?.voices ?? [], cfg.language).map((v) => ({ id: v.id, name: v.name, detail: [v.group, v.gender].filter(Boolean).join(" · ") }))];
   if (!clone && cfg.tts.voice && !rows.some((r) => r.id === cfg.tts.voice)) rows.unshift({ id: cfg.tts.voice, name: cfg.tts.voice });
 
   // Scroll the list, not the page, to the chosen voice.
@@ -93,7 +117,7 @@ function VoicePicker() {
   const openYours = () => document.getElementById("set-voice-yours")?.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "start" });
 
   return (
-    <Section id="set-voice-voice" title="Voice" desc={`From the ${engine.name} engine.`}>
+    <Section id="set-voice-voice" title="Voice" desc={fluffy ? "From your Fluffy TTS server." : `From the ${engine.name} engine.`}>
       {needs && (
         <DownloadOffer title={needs.files.every((f) => f.key === "tts") ? `Download ${engine.name} to hear its voices?` : "Download the voice models to hear a sample?"} meanwhile="The sample plays as soon as it's done." files={needs.files} state="ask" className="mb-3"
           yes="Download and play" onYes={() => { agreeTo(needs.files); void hear(needs.id); }} onNo={() => setNeeds(null)} />
@@ -110,7 +134,7 @@ function VoicePicker() {
               const on = r.id === cfg.tts.voice;
               return (
                 <div key={r.id || "default"} className="flex min-h-row items-center gap-3 py-1.5">
-                  <Tooltip label={unplayable ? "Download this engine first, in Speech engine" : "Play a sample"}>
+                  <Tooltip label={unplayable ? (fluffy ? "The Fluffy TTS server isn't answering" : "Download this engine first, in Speech engine") : "Play a sample"}>
                     <Button variant="secondary" size="sm" icon aria-label={`Hear ${r.name}`} aria-disabled={busy !== null || unplayable || undefined}
                       onClick={() => { if (busy === null && !unplayable) void hear(r.id); }}>
                       {busy === r.id ? <Loader2 className="animate-spin" /> : <Play />}

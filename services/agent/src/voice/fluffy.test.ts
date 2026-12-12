@@ -1,7 +1,7 @@
 // The Fluffy TTS client: PCM16→Float32 conversion and the stream→buffered
 // fallback. The HTTP side is stubbed; no server, no network.
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { pcm16ToFloat32, fluffySpeak } from "./fluffy.js";
+import { pcm16ToFloat32, fluffySpeak, fluffyVoices } from "./fluffy.js";
 
 describe("pcm16ToFloat32", () => {
   it("converts little-endian PCM16 to samples", () => {
@@ -57,5 +57,31 @@ describe("fluffySpeak", () => {
     expect(body).not.toHaveProperty("engine");
     expect(body).not.toHaveProperty("model");
     expect(body).not.toHaveProperty("voice_id");
+  });
+
+  it("sends voice_id when a voice is chosen, and never engine or model fields", async () => {
+    process.env.OPENLIVE_FLUFFY_KEY = "fts_test";
+    let body: Record<string, unknown> | null = null;
+    vi.stubGlobal("fetch", vi.fn(async (_url: string, init: RequestInit) => {
+      body = JSON.parse(String(init.body));
+      return new Response(new Uint8Array(0), { status: 200 });
+    }));
+    const job = fluffySpeak("Hallo", { lang: "de", voice: "voice_99b20fcb1e", onChunk: () => {} });
+    await job.started;
+    await job.done;
+    expect(body).toMatchObject({ text: "Hallo", language: "de", voice_id: "voice_99b20fcb1e" });
+    expect(body).not.toHaveProperty("engine_id");
+    expect(body).not.toHaveProperty("model");
+  });
+
+  it("lists the server's voices with the engines they speak with", async () => {
+    process.env.OPENLIVE_FLUFFY_KEY = "fts_test";
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({ voices: [
+      { id: "v1", name: "Bimmi", language: "de", kind: "reference", compatible: [{ engine_id: "omnivoice", variant_id: "base" }, { engine_id: "kitten", variant_id: null }] },
+    ] })));
+    expect(await fluffyVoices()).toEqual([{
+      id: "v1", name: "Bimmi", language: "de", kind: "reference",
+      compatible: [{ engine_id: "omnivoice", variant_id: "base" }, { engine_id: "kitten", variant_id: null }],
+    }]);
   });
 });

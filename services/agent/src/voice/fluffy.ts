@@ -2,8 +2,9 @@
 // OpenLive sends no engine, model, backend, device or runtime fields per call —
 // the server forbids them (422 selection_field_forbidden) and follows its own
 // global selection (GUI or Python Tracker): whatever the user picked there
-// (e.g. OmniVoice) is what speaks here. Voice and preset stay with the server
-// too; a call only carries text, language and speed.
+// (e.g. OmniVoice) is what speaks here. A voice the user chose in OpenLive rides
+// along as `voice_id`, the one per-call field the server allows; the preset stays
+// with the server. A call carries text, language, speed and that voice.
 //
 // Config lives in the agent's gitignored .env (read at boot by loadEnv):
 //   OPENLIVE_FLUFFY_URL  default http://127.0.0.1:7870
@@ -30,27 +31,52 @@ export interface FluffySelection {
   default_voice_id?: string | null; revision?: number; updated_at?: string;
 }
 export interface FluffyStatus {
-  reachable: boolean; version?: string; selected?: FluffySelection | null;
+  reachable: boolean; configured: boolean; version?: string; selected?: FluffySelection | null;
   loaded?: string[]; load_error?: string | null; error?: string;
 }
 
 let statusCache: { at: number; value: FluffyStatus } | null = null;
 /** GET /api/v1/status, cached 5 s so a down server costs one probe, not every poll. */
 export async function fluffyStatus(maxAgeMs = 5_000): Promise<FluffyStatus> {
-  if (!fluffyConfigured()) return { reachable: false, error: "not configured: set OPENLIVE_FLUFFY_KEY" };
+  if (!fluffyConfigured()) return { reachable: false, configured: false, error: "not configured: set OPENLIVE_FLUFFY_KEY" };
   if (statusCache && Date.now() - statusCache.at < maxAgeMs) return statusCache.value;
   let value: FluffyStatus;
   try {
     const res = await api("/api/v1/status", { signal: AbortSignal.timeout(8_000) });
-    if (!res.ok) value = { reachable: true, error: `status HTTP ${res.status}` };
+    if (!res.ok) value = { reachable: true, configured: true, error: `status HTTP ${res.status}` };
     else {
       const j = await res.json() as { selected?: FluffySelection; loaded?: string[]; load_error?: string | null; version?: string };
-      value = { reachable: true, version: j.version, selected: j.selected ?? null, loaded: j.loaded ?? [], load_error: j.load_error ?? null };
+      value = { reachable: true, configured: true, version: j.version, selected: j.selected ?? null, loaded: j.loaded ?? [], load_error: j.load_error ?? null };
     }
   } catch (e) {
-    value = { reachable: false, error: String((e as Error)?.message ?? e) };
+    value = { reachable: false, configured: true, error: String((e as Error)?.message ?? e) };
   }
   statusCache = { at: Date.now(), value };
+  return value;
+}
+
+/** One voice of the server's library, with the engines and variants it can speak with. */
+export interface FluffyVoice {
+  id: string; name: string; language: string | null; kind: string;
+  compatible: { engine_id: string; variant_id: string | null }[];
+}
+let voicesCache: { at: number; value: FluffyVoice[] } | null = null;
+/** GET /api/v1/voices, cached 30 s: the voice library, for the Voice page's picker.
+ *  Throws when the server refuses, so the route answers with its own status. */
+export async function fluffyVoices(maxAgeMs = 30_000): Promise<FluffyVoice[]> {
+  if (!fluffyConfigured()) throw new Error("not configured: set OPENLIVE_FLUFFY_KEY");
+  if (voicesCache && Date.now() - voicesCache.at < maxAgeMs) return voicesCache.value;
+  const res = await api("/api/v1/voices", { signal: AbortSignal.timeout(8_000) });
+  if (!res.ok) throw new Error(`voices HTTP ${res.status}`);
+  const j = await res.json() as { voices?: { id: string; name?: string; language?: string | null; kind?: string; compatible?: { engine_id?: string; variant_id?: string | null }[] }[] };
+  const value: FluffyVoice[] = (j.voices ?? []).map((v) => ({
+    id: v.id,
+    name: v.name ?? v.id,
+    language: v.language ?? null,
+    kind: v.kind ?? "builtin",
+    compatible: (v.compatible ?? []).map((c) => ({ engine_id: c.engine_id ?? "", variant_id: c.variant_id ?? null })).filter((c) => c.engine_id),
+  }));
+  voicesCache = { at: Date.now(), value };
   return value;
 }
 
@@ -75,7 +101,7 @@ export interface FluffyJob { started: Promise<number>; done: Promise<void>; canc
  *  ends; `cancel` stops it (the client going away cancels the server job too). */
 export function fluffySpeak(
   text: string,
-  opts: { lang?: string; speed?: number; sampleRate?: number; onChunk: (pcm16: Uint8Array) => void; signal?: AbortSignal },
+  opts: { lang?: string; voice?: string; speed?: number; sampleRate?: number; onChunk: (pcm16: Uint8Array) => void; signal?: AbortSignal },
 ): FluffyJob {
   const ctrl = new AbortController();
   if (opts.signal) {
@@ -86,10 +112,13 @@ export function fluffySpeak(
   let startedFail!: (e: unknown) => void;
   const startedP = new Promise<number>((res, rej) => { started = res; startedFail = rej; });
   const rate = opts.sampleRate ?? FLUFFY_SAMPLE_RATE;
+  // A chosen voice rides along as `voice_id` — the one per-call field the server
+  // allows; engine and model selection stay with the server's own choice.
   const body = JSON.stringify({
     text,
     speed: opts.speed ?? 1,
     ...(opts.lang ? { language: opts.lang } : {}),
+    ...(opts.voice ? { voice_id: opts.voice } : {}),
     output: { format: "pcm", sample_rate: rate, channels: 1 },
     delivery: { mode: "return" },
   });
