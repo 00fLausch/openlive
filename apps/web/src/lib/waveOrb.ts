@@ -356,70 +356,84 @@ const frac = (x: number) => x - Math.floor(x);
  *  Icon-sized orbs (under ~30 device px across) keep the plain glass logo.
  *  Drawing is pure: it takes the state's sRGB palette and the seconds drawn,
  *  so a still mark freezes in one pose and a held one keeps its last frame. */
+/** A soft disc: solid centre, nothing at the rim, so a feature reads as a glow
+ *  rather than a cut-out — the same softness the mouth's wave has. `stretch`
+ *  squashes it vertically (the blink, the nose). */
+const soft = (ctx: CanvasRenderingContext2D, x: number, y: number, r: number, rgb: string, a: number, stretch = 1) => {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(1, stretch);
+  const g = ctx.createRadialGradient(0, 0, 0, 0, 0, r);
+  g.addColorStop(0, `rgba(${rgb},${a})`);
+  g.addColorStop(0.55, `rgba(${rgb},${a})`);
+  g.addColorStop(1, `rgba(${rgb},0)`);
+  ctx.fillStyle = g;
+  ctx.beginPath();
+  ctx.arc(0, 0, r, 0, TAU);
+  ctx.fill();
+  ctx.restore();
+};
+
 export function decorate(ctx: CanvasRenderingContext2D, w: number, h: number, radius: number, cols: Float32Array, t: number) {
   const diam = radius * Math.min(w, h);
   if (diam < 30) return;
   const cx = w / 2, cy = h / 2, R = diam / 2;
   const ink = `${Math.round(cols[12]! * 255)},${Math.round(cols[13]! * 255)},${Math.round(cols[14]! * 255)}`;
-  // A soft fur body first: a fuzzy ring hugging the edge, so the strands below
-  // read as fluff rather than spikes.
-  const fur = ctx.createRadialGradient(cx, cy, R * 0.9, cx, cy, R * 1.16);
-  fur.addColorStop(0, `rgba(${ink},0)`);
-  fur.addColorStop(0.45, `rgba(${ink},0.22)`);
-  fur.addColorStop(1, `rgba(${ink},0)`);
-  ctx.fillStyle = fur;
-  ctx.beginPath();
-  ctx.arc(cx, cy, R * 1.16, 0, TAU);
-  ctx.fill();
-  // Fur: short strands around the edge, their lengths wandering with time.
-  const n = Math.min(300, Math.max(90, Math.round(diam * 2.4)));
+  // The fur's body: two soft rings hugging the edge, so the strands below sit
+  // in fluff rather than standing as spikes on a bare rim.
+  for (const [r0, r1, a] of [[0.86, 1.2, 0.2], [0.93, 1.1, 0.13]] as const) {
+    const g = ctx.createRadialGradient(cx, cy, R * r0, cx, cy, R * r1);
+    g.addColorStop(0, `rgba(${ink},0)`);
+    g.addColorStop(0.5, `rgba(${ink},${a})`);
+    g.addColorStop(1, `rgba(${ink},0)`);
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(cx, cy, R * r1, 0, TAU);
+    ctx.fill();
+  }
+  // Fur: tapered strands — held at the root, gone at the tip — so no strand
+  // ends in a hard pixel edge.
+  // Roots sit inside the halo so no strand ends as a dot on the rim, and a
+  // third of them run longer as wisps, which is what reads as fluff.
+  const n = Math.min(340, Math.max(110, Math.round(diam * 2.6)));
   ctx.lineCap = "round";
-  ctx.lineWidth = Math.max(1, R * 0.022);
+  ctx.lineWidth = Math.max(1.2, R * 0.04);
   for (let i = 0; i < n; i++) {
     const seed = frac(Math.sin(i * 127.1) * 43758.5453);
     const a = (i / n) * TAU + (seed - 0.5) * (TAU / n);
     const wander = Math.sin(a * 3 + t * 0.8 + seed * TAU) + Math.sin(a * 7 - t * 1.2 + seed * 9);
-    const len = R * (0.055 + 0.04 * seed + 0.03 * wander);
-    const r0 = R * 0.96, bend = a + 0.1 * (seed - 0.5) + 0.03 * Math.sin(t * 0.9 + seed * 12);
-    ctx.strokeStyle = `rgba(${ink},${0.16 + 0.22 * seed})`;
+    const wisp = seed > 0.66 ? 1.55 : 1;
+    const len = R * (0.09 + 0.06 * seed + 0.04 * wander) * wisp;
+    const r0 = R * 0.9, bend = a + 0.07 * (seed - 0.5) + 0.025 * Math.sin(t * 0.9 + seed * 12);
+    const x0 = cx + Math.cos(a) * r0, y0 = cy + Math.sin(a) * r0;
+    const x1 = cx + Math.cos(a + 0.04 * (seed - 0.5)) * (r0 + len), y1 = cy + Math.sin(a + 0.04 * (seed - 0.5)) * (r0 + len);
+    const g = ctx.createLinearGradient(x0, y0, x1, y1);
+    g.addColorStop(0, `rgba(${ink},${(0.26 + 0.26 * seed) / wisp})`);
+    g.addColorStop(1, `rgba(${ink},0)`);
+    ctx.strokeStyle = g;
     ctx.beginPath();
-    ctx.moveTo(cx + Math.cos(a) * r0, cy + Math.sin(a) * r0);
-    ctx.quadraticCurveTo(cx + Math.cos(bend) * (r0 + len * 0.55), cy + Math.sin(bend) * (r0 + len * 0.55),
-      cx + Math.cos(a + 0.05 * (seed - 0.5)) * (r0 + len), cy + Math.sin(a + 0.05 * (seed - 0.5)) * (r0 + len));
+    ctx.moveTo(x0, y0);
+    ctx.quadraticCurveTo(cx + Math.cos(bend) * (r0 + len * 0.55), cy + Math.sin(bend) * (r0 + len * 0.55), x1, y1);
     ctx.stroke();
   }
   if (diam < 64) return; // too small for a face to read
-  // Eyes: a blink now and then, so the mark is alive rather than a sticker.
+  // Eyes: soft round glows, wider apart than a face this small usually gets,
+  // blinking now and then so the mark is alive rather than a sticker.
   const bt = t % 5.3;
   const open = bt < 0.14 ? 0.1 + 0.9 * Math.abs(Math.cos((Math.PI * bt) / 0.14)) : 1;
   for (const side of [-1, 1]) {
+    // One blink box per eye, so the whole eye squashes together; the pupils sit
+    // off-centre — down and toward the nose — instead of staring straight out.
     ctx.save();
-    ctx.translate(cx + side * 0.31 * R, cy - 0.3 * R);
+    ctx.translate(cx + side * 0.36 * R, cy - 0.3 * R);
     ctx.scale(1, open);
-    ctx.beginPath();
-    ctx.ellipse(0, 0, 0.15 * R, 0.185 * R, 0, 0, TAU);
-    ctx.fillStyle = `rgba(${ink},0.96)`;
-    ctx.fill();
-    ctx.beginPath();
-    ctx.ellipse(0, 0.012 * R, 0.078 * R, 0.088 * R, 0, 0, TAU);
-    ctx.fillStyle = "rgba(9,11,20,0.92)";
-    ctx.fill();
-    ctx.beginPath();
-    ctx.arc(-0.032 * R, -0.024 * R, 0.03 * R, 0, TAU);
-    ctx.fillStyle = "rgba(255,255,255,0.95)";
-    ctx.fill();
+    soft(ctx, 0, 0, 0.17 * R, ink, 0.95);
+    soft(ctx, -side * 0.025 * R, 0.035 * R, 0.085 * R, "9,11,20", 0.9);
+    soft(ctx, -side * 0.025 * R - 0.028 * R, 0.035 * R - 0.025 * R, 0.028 * R, "255,255,255", 0.9);
     ctx.restore();
   }
-  // Nose: a soft rounded triangle between the eyes and the mouth.
-  const nw = 0.13 * R, ny = cy - 0.005 * R;
-  ctx.beginPath();
-  ctx.moveTo(cx - nw / 2, ny - 0.04 * R);
-  ctx.quadraticCurveTo(cx, ny - 0.065 * R, cx + nw / 2, ny - 0.04 * R);
-  ctx.quadraticCurveTo(cx + nw * 0.46, ny + 0.032 * R, cx, ny + 0.06 * R);
-  ctx.quadraticCurveTo(cx - nw * 0.46, ny + 0.032 * R, cx - nw / 2, ny - 0.04 * R);
-  ctx.closePath();
-  ctx.fillStyle = `rgba(${ink},0.92)`;
-  ctx.fill();
+  // Nose: a soft button between the eyes and the mouth.
+  soft(ctx, cx, cy - 0.005 * R, 0.075 * R, ink, 0.9, 0.8);
 }
 
 // Without WebGL2 (no GPU, a blocklisted driver, a lost context) the orb keeps

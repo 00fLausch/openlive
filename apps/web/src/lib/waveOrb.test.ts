@@ -158,9 +158,9 @@ describe("the fluffy mark", () => {
   it("rings a big ball with fur, eyes and a nose", () => {
     const calls = drawn(300, 300);
     expect(calls).toContain("stroke"); // the fur strands
-    expect(calls).toContain("ellipse"); // the eyes
-    expect(calls).toContain("arc"); // the glints
-    expect(calls.filter((c) => c === "quadraticCurveTo").length).toBeGreaterThan(2); // fur bends and the nose
+    expect(calls.filter((c) => c === "quadraticCurveTo").length).toBeGreaterThan(2); // the fur bends
+    expect(calls).toContain("createRadialGradient"); // the soft discs and rings
+    expect(calls.filter((c) => c === "translate").length).toBe(9); // two blink boxes + 2 eyes x3 soft discs + nose
   });
 
   it("leaves an icon-sized orb as the plain glass logo", () => {
@@ -170,7 +170,7 @@ describe("the fluffy mark", () => {
   it("draws fur but no face on a ball too small for a face", () => {
     const calls = drawn(70, 70); // ~43 device px across: fur, no eyes yet
     expect(calls).toContain("stroke");
-    expect(calls).not.toContain("ellipse");
+    expect(calls).not.toContain("translate"); // no soft disc, so no face
   });
 });
 
