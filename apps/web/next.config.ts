@@ -20,10 +20,15 @@ const MODEL_HOSTS = "https://huggingface.co https://*.huggingface.co https://*.h
 // agent port on loopback, which the desktop app picks at launch, so any loopback
 // port is allowed. A baked NEXT_PUBLIC_LIVE_WS_URL elsewhere stays allowed too.
 const LOOPBACK_WS = "ws://localhost:* ws://127.0.0.1:*";
+const LIVE_WS_RAW = process.env.NEXT_PUBLIC_LIVE_WS_URL?.trim() || "";
 const LIVE_WS = (() => {
-  const raw = process.env.NEXT_PUBLIC_LIVE_WS_URL || `ws://localhost:${process.env.AGENT_PORT || 8787}`;
+  const raw = LIVE_WS_RAW || `ws://localhost:${process.env.AGENT_PORT || 8787}`;
   try { return new URL(raw).origin; } catch { return "ws://localhost:8787"; }
 })();
+// The phone connects over Tailscale Serve. Origin serialization of a wss URL is
+// scheme-dependent, so list the raw source as well — the CSP must never be the
+// reason the voice link stays down.
+const LIVE_WS_EXTRA = LIVE_WS_RAW && !/^ws:\/\/(localhost|127\.0\.0\.1)/.test(LIVE_WS_RAW) ? LIVE_WS_RAW : "";
 // React's dev mode needs 'unsafe-eval' (callstack reconstruction); prod never
 // does. Add it in development only so the strict prod CSP stays tight.
 const DEV_EVAL = process.env.NODE_ENV !== "production" ? " 'unsafe-eval'" : "";
@@ -31,7 +36,7 @@ const CSP = [
   "default-src 'self'",
   "img-src 'self' data: blob:",
   "media-src 'self' blob:",
-  `connect-src 'self' blob: data: ${LOOPBACK_WS} ${LIVE_WS} ${MODEL_HOSTS}`,
+  `connect-src 'self' blob: data: ${LOOPBACK_WS} ${LIVE_WS} ${LIVE_WS_EXTRA} ${MODEL_HOSTS}`,
   "worker-src 'self' blob:",
   "object-src 'none'",
   "frame-src 'none'",
@@ -43,6 +48,10 @@ const CSP = [
 const config: NextConfig = {
   // Self-contained server output for the Electron desktop build.
   output: "standalone",
+  // The phone reaches the dev server through Tailscale Serve; Next blocks dev
+  // resources (HMR socket) for foreign origins unless they are listed here.
+  // Only the user's own tailnet host.
+  allowedDevOrigins: ["00flausch.tailfb23ec.ts.net"],
   // The UI uses no next/image, so skip Next's image optimizer — that drops the
   // native `sharp` dep, which (a) is arch-specific and blocks the universal macOS
   // build and (b) just bloats the bundle here.
