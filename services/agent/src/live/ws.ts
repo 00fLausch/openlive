@@ -21,6 +21,17 @@ export function loopbackOrigin(origin: string | undefined): boolean {
   catch { return false; }
 }
 
+/** Tailnet pages reach the agent through Tailscale Serve: the socket still
+ *  arrives from loopback, but the page's origin names its tailnet host or its
+ *  tailnet IP. The private tailnet is the gate — no token, nothing typed. */
+export function tailnetOrigin(origin: string | undefined): boolean {
+  if (!origin) return false;
+  try {
+    const host = new URL(origin).hostname;
+    return host.endsWith(".ts.net") || /^100\.(?:6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./.test(host);
+  } catch { return false; }
+}
+
 /** The HTTP side of that gate: a page from another site can write here with no
  *  preflight (a text/plain POST), and one that rebinds its DNS to this machine
  *  names its own site in Host. Reads are left to CORS. */
@@ -54,8 +65,9 @@ export function attachLiveWs(server: Server): WebSocketServer {
     }
     // With no secret (local dev) the port is the only gate, and any web page open
     // in a browser can reach loopback. A page from anywhere else would get a
-    // session that spends the user's keys and drives their coding agent.
-    if (!AGENT_SECRET && !loopbackOrigin(req.headers.origin)) {
+    // session that spends the user's keys and drives their coding agent. Tailnet
+    // pages (the phone, via Tailscale Serve) are the user's own devices: allowed.
+    if (!AGENT_SECRET && !loopbackOrigin(req.headers.origin) && !tailnetOrigin(req.headers.origin)) {
       return reject(socket, "403 Forbidden", `origin ${req.headers.origin} is not this machine`);
     }
     if (url.pathname === "/voice/stream") { upgradeAsrStream(req, socket, head, url.searchParams.get("engine"), url.searchParams.get("lang")); return; }

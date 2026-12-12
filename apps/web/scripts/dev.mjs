@@ -5,10 +5,13 @@ import { spawn } from "node:child_process";
 
 const agentPort = process.env.AGENT_PORT ?? "8787";
 const webPort = process.env.WEB_PORT ?? "3000";
+// A preset NEXT_PUBLIC_LIVE_WS_URL wins: the phone reaches the agent through
+// Tailscale Serve, where "localhost" would be the phone itself. Desktop and the
+// default dev path keep ws://localhost.
 const child = spawn("next", ["dev", "-p", webPort], {
   stdio: "inherit",
   shell: process.platform === "win32", // .cmd shims need a shell on Windows
-  env: { ...process.env, NEXT_PUBLIC_LIVE_WS_URL: `ws://localhost:${agentPort}` },
+  env: { ...process.env, NEXT_PUBLIC_LIVE_WS_URL: process.env.NEXT_PUBLIC_LIVE_WS_URL || `ws://localhost:${agentPort}` },
 });
 // Forward termination so `next` (and its next-server child) die WITH us instead of
 // lingering when concurrently tears the dev stack down — otherwise next-server keeps

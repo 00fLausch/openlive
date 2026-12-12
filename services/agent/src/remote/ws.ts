@@ -17,6 +17,16 @@ const loopbackOrigin = (origin: string | undefined): boolean => {
   try { return ["localhost", "127.0.0.1", "[::1]"].includes(new URL(origin).hostname); } catch { return false; }
 };
 
+/** Tailnet pages (the phone via Tailscale Serve) are the user's own devices;
+ *  the private tailnet is the gate. Same rule as the /live upgrade. */
+const tailnetOrigin = (origin: string | undefined): boolean => {
+  if (!origin) return false;
+  try {
+    const host = new URL(origin).hostname;
+    return host.endsWith(".ts.net") || /^100\.(?:6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./.test(host);
+  } catch { return false; }
+};
+
 function matches(given: string, expected: string): boolean {
   const a = Buffer.from(given);
   const b = Buffer.from(expected);
@@ -28,11 +38,11 @@ export function tryRemoteUpgrade(req: IncomingMessage, socket: Duplex, head: Buf
   if (url.pathname !== "/remote") return false;
   const token = remoteToken();
   const given = url.searchParams.get("token") ?? "";
-  // With a token set it is the gate (the phone arrives through Tailscale Serve,
-  // whose Host is the tailnet name); without one, only a local page may connect.
-  const ok = token ? matches(given, token) : loopbackOrigin(req.headers.origin);
+  // The phone needs nothing typed: loopback or a tailnet origin (Tailscale
+  // Serve) connects; a configured token still works as an extra gate.
+  const ok = matches(given, token) || loopbackOrigin(req.headers.origin) || tailnetOrigin(req.headers.origin);
   if (!ok) {
-    log.warn("remote", `upgrade rejected — ${token ? "bad or missing token" : `origin ${req.headers.origin} is not this machine`}`);
+    log.warn("remote", `upgrade rejected — origin ${req.headers.origin} is not this machine or the tailnet`);
     socket.write("HTTP/1.1 401 Unauthorized\r\nConnection: close\r\n\r\n");
     socket.destroy();
     return true;

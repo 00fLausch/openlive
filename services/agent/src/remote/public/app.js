@@ -6,8 +6,6 @@
 const $ = (id) => document.getElementById(id);
 const chip = $("chip");
 const bubbles = $("bubbles");
-const tokenInput = $("token");
-const connectBtn = $("connect");
 const hearBtn = $("hear");
 const pttBtn = $("ptt");
 const stopBtn = $("stop");
@@ -153,34 +151,25 @@ async function startMic() {
 }
 
 // ── connection ───────────────────────────────────────────────────────────────
-
-const params = new URLSearchParams(location.search);
-if (params.get("token")) {
-  tokenInput.value = params.get("token");
-  localStorage.setItem("olRemoteToken", params.get("token"));
-} else {
-  tokenInput.value = localStorage.getItem("olRemoteToken") ?? "";
-}
-connectBtn.onclick = () => (connected ? disconnect() : connect());
+// No token anywhere: the page connects on load and reconnects by itself. The
+// gate is the tailnet (Tailscale Serve) or loopback — see the agent's /remote
+// upgrade gate. Nothing secret is entered, stored or shown here.
 
 function connect() {
-  const token = tokenInput.value.trim();
-  localStorage.setItem("olRemoteToken", token);
   const proto = location.protocol === "https:" ? "wss:" : "ws:";
-  ws = new WebSocket(`${proto}//${location.host}/remote?token=${encodeURIComponent(token)}`);
+  ws = new WebSocket(`${proto}//${location.host}/remote`);
   ws.binaryType = "arraybuffer";
   ws.onopen = () => {
     connected = true;
-    connectBtn.textContent = "Trennen";
     setChip("bereit");
     ws.send(JSON.stringify({ type: "hello", lang: "de" }));
     ws.send(JSON.stringify({ type: "mic", on: listening }));
   };
   ws.onclose = () => {
     connected = false;
-    connectBtn.textContent = "Verbinden";
     setChip("getrennt");
     assistantBubble = null;
+    setTimeout(connect, 2000); // reconnect without any button
   };
   ws.onerror = () => setChip("Fehler");
   ws.onmessage = (ev) => {
@@ -397,4 +386,4 @@ function captureFrame() {
 
 // ── start ────────────────────────────────────────────────────────────────────
 
-if (tokenInput.value) connect();
+connect();

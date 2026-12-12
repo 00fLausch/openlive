@@ -50,21 +50,24 @@ pnpm --filter @openlive/agent exec tsx scripts/seed-brain.ts
 
 ## Zugriff vom Handy
 
-Mikrofon/Kamera brauchen HTTPS (Secure Context) — über Tailscale Serve auf einen freien
-Port (nicht 8765/8791/7870/8888):
+Mikrofon/Kamera brauchen HTTPS (Secure Context) — über Tailscale Serve auf freien Ports
+(nicht 8765/8791/7870/8888):
 
 ```
-tailscale serve --bg --https=8444 http://127.0.0.1:8787
+tailscale serve --bg --https=8444 http://127.0.0.1:3000   # Web-UI (die App selbst)
+tailscale serve --bg --https=8445 http://127.0.0.1:8787   # Agent (WS /live, /remote)
 ```
 
-Dann am Handy öffnen (Token steht in der `.env` als `OPENLIVE_REMOTE_TOKEN`):
+Am Handy `https://<rechner>.ts.net:8444/` öffnen: dieselbe Web-App mit dem gleichen
+Design wie am Rechner. Der Live-WS geht über `:8445` (`NEXT_PUBLIC_LIVE_WS_URL` in
+`apps/web/.env`, gitignored); der Agent-Key bleibt server-seitig im Next-Proxy und landet
+nie im Browser. **Kein Token**: die WS-Gates akzeptieren Loopback- und Tailnet-Origin
+(`.ts.net`, Tailnet-IP); ein gesetzter `OPENLIVE_REMOTE_TOKEN` bleibt als zusätzliches
+Gate möglich, wird aber nirgends abgefragt. Die schlanke `/remote`-Seite (Port 8445)
+connectet automatisch ohne Eingabe und bleibt als Fallback.
 
-```
-https://<rechner>.ts.net:8444/remote?token=<TOKEN>
-```
-
-Danach: „Hören: an“ für Live-Mikrofon, „Hold to talk“ für Push-to-Talk,
-„Kamera: an“ für Vorschau + Bilder an das Gehirn (Umschalter vorne/hinten).
+Kamera: die Web-App nutzt am Handy standardmäßig die Rückkamera; Vorder-/Rückkamera lässt
+sich über die Geräteauswahl in den Einstellungen umstellen.
 
 ## Prüfen
 
