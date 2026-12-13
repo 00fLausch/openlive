@@ -2,7 +2,7 @@
 
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useShallow } from "zustand/react/shallow";
-import { Mic, MicOff, Video, VideoOff, ScreenShare, ScreenShareOff, ChevronUp, Hand } from "lucide-react";
+import { Mic, MicOff, Video, VideoOff, PanelRight, ChevronUp, Hand } from "lucide-react";
 import { animate } from "motion/react";
 import { EXIT, GENTLE, useMotionTokens } from "@/lib/motion";
 import { useLiveStore, type LivePhase, type DeviceOpt } from "@/lib/live/liveStore";
@@ -122,7 +122,7 @@ export function InCall(props: InCallProps) {
 
   return (
     <div ref={root} data-covering="stage" className="fixed inset-0 z-stage flex flex-col bg-background">
-      <TopBar onActivity={() => setPanelOpen((v) => !v)} />
+      <TopBar />
 
       <div className="relative flex min-h-0 flex-1">
         {/* stage — orb hero, floating tiles, control bar */}
@@ -173,7 +173,7 @@ export function InCall(props: InCallProps) {
               devices={mics} activeId={micId} onPick={setMic} kind="Microphone" />
             <ControlWithMenu on={cameraOn} icon={cameraOn ? Video : VideoOff} label={cameraOn ? "Turn camera off" : "Turn camera on"} keys="C" onClick={() => void toggleCamera()}
               devices={cams} activeId={camId} onPick={setCam} kind="Camera" />
-            <IconBtn on={screenOn} label={screenOn ? "Stop sharing screen" : "Share screen"} keys="S" onClick={() => void toggleScreen()} icon={screenOn ? ScreenShareOff : ScreenShare} />
+            <IconBtn on={panelOpen} label="Open chat" keys="T" onClick={() => setPanelOpen(true)} icon={PanelRight} />
             <span aria-hidden className="mx-1 h-6 w-px bg-border-heavy" />
             <EndCallButton onEnd={handleEnd} />
           </div>
@@ -185,7 +185,7 @@ export function InCall(props: InCallProps) {
       </div>
 
       <SpotlightTour id="call" steps={[
-        { target: "controls", title: "Your call controls", body: "Mute, camera, screen share, and hang up. In push to talk, hold your push-to-talk key or the hand on the left while you speak. Press ? anytime for all shortcuts." },
+        { target: "controls", title: "Your call controls", body: "Mute, camera, chat, and hang up. In push to talk, hold your push-to-talk key or the hand on the left while you speak. Press ? anytime for all shortcuts." },
       ]} />
     </div>
   );

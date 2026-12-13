@@ -6,7 +6,12 @@ import { captionWords } from "@openlive/shared/speech/timing";
 import { useLiveStore } from "@/lib/live/liveStore";
 import { cn } from "@/lib/cn";
 
-type Line = { id: string; letters: { char: string; word: number; delay: number }[]; heard: number };
+type Line = {
+  id: string;
+  letters: { char: string; word: number; delay: number }[];
+  heard: number;
+  fade?: { delay: number; duration: number };
+};
 const segmenter = new Intl.Segmenter("de", { granularity: "grapheme" });
 
 /** Each slot owns its exit. A new line waits only for that slot, never for the
@@ -33,7 +38,11 @@ function CaptionLine({ line, compact }: { line: Line | null; compact: boolean })
   return (
     <div ref={el} className="flex h-1/3 items-center justify-center overflow-hidden">
       <AnimatePresence mode="wait">
-        {line && <motion.span key={line.id} className="shrink-0 whitespace-pre" initial="hidden" animate="spoken" exit="leave">
+        {line && <motion.span key={line.id} className="shrink-0 whitespace-pre" initial="hidden" animate="spoken" exit="leave"
+          style={line.fade && !reduce ? {
+            opacity: 0,
+            transition: `opacity ${line.fade.duration}ms ease-in-out ${line.fade.delay}ms`,
+          } : undefined}>
           {line.letters.map(({ char, word, delay }, index) => {
             if (word > line.heard) return <span key={index} className="invisible">{char}</span>;
             return <motion.span key={index} variants={{
@@ -95,10 +104,12 @@ function AgentLines({ compact }: { compact: boolean }) {
       }
       const slot = (state.slot + 2) % 3;
       const letters: Line["letters"] = [];
+      let end = first;
       if (isNew) {
         // Reserve the entire line before the first letter. Centering therefore
         // never shifts already visible words as the voice progresses.
         for (let i = first; i < spans.length && spans[i]!.offsetTop === top; i++) {
+          end = i + 1;
           const glyphs = Array.from(segmenter.segment(spans[i]!.textContent!.trimEnd()), x => x.segment);
           const duration = onset(i + 1) - onset(i);
           const step = Math.min(44, Math.max(8, (Number.isFinite(duration) ? duration : 265) / Math.max(1, glyphs.length)));
@@ -108,13 +119,24 @@ function AgentLines({ compact }: { compact: boolean }) {
       }
       state.nextWord++;
       state.lastLine = performance.now();
-      setLines(prev => prev.map((old, i) => i !== slot ? old :
-        { id, letters: isNew ? letters : old!.letters, heard: first }));
+      // Only start retiring a line once the next one is actually spoken.
+      // A paused or final line keeps its own per-letter fade as a fallback.
+      const spanMs = onset(end) - onset(first);
+      const pace = Number.isFinite(spanMs) ? spanMs : (end - first) * 265;
+      const fade = {
+        delay: Math.min(1100, Math.max(300, pace * 0.4)),
+        duration: Math.min(1300, Math.max(550, pace * 0.85)),
+      };
+      setLines(prev => prev.map((old, i) => {
+        if (i === slot) return { id, letters: isNew ? letters : old!.letters, heard: first };
+        if (isNew && !compact && old && i === (slot + 2) % 3) return { ...old, fade };
+        return old;
+      }));
       timer = window.setTimeout(next, 0);
     };
     next();
     return () => clearTimeout(timer);
-  }, [started, text, times]);
+  }, [started, text, times, compact]);
   return <>
     <div ref={measure} className="invisible absolute inset-x-0 top-0 flex flex-wrap justify-center" aria-hidden>
       {words.map((word, i) => <span className="shrink-0 whitespace-pre" key={i}>{word}{/\s/u.test(text.slice(units[i]![1], units[i + 1]?.[0])) ? " " : ""}</span>)}

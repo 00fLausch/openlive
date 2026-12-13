@@ -1,7 +1,7 @@
 "use client";
 
 import { useLayoutEffect, useRef, useSyncExternalStore } from "react";
-import { Settings2, PanelLeft, PanelRight, Timer } from "lucide-react";
+import { Settings2, PanelLeft, Timer } from "lucide-react";
 
 import { AgentSelect } from "./AgentControls";
 import { AgentBar, ApiBar, WorkspacePill } from "./AgentBar";
@@ -91,7 +91,7 @@ const noDrag = isDesktop ? "[-webkit-app-region:no-drag]" : "";
 // The persistent in-call top bar: History toggle (left, opens the agent→workspace→
 // session sidebar), agent controls, settings (openable mid-call).
 // Draggable in the desktop app; leaves room for the macOS traffic-light buttons.
-export function TopBar({ onActivity }: { onActivity: () => void }) {
+export function TopBar() {
   const openSettings = useUi((s) => s.openSettings);
   const toggleHistory = useUi((s) => s.toggleHistory);
   const barRef = useRef<HTMLElement>(null);
@@ -127,7 +127,6 @@ export function TopBar({ onActivity }: { onActivity: () => void }) {
       </div>
       <div className={cn("flex items-center gap-1 justify-self-end", noDrag)}>
         <Tooltip label="Settings" keys={SETTINGS_KEYS}><Button variant="ghost" icon size="sm" onClick={openSettings} aria-label="Settings"><Settings2 /></Button></Tooltip>
-        <Tooltip label="Activity" keys="T"><Button variant="ghost" icon size="sm" onClick={onActivity} aria-label="Toggle activity"><PanelRight /></Button></Tooltip>
       </div>
     </header>
   );
