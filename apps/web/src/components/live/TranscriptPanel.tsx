@@ -12,7 +12,7 @@ import { useLiveStore } from "@/lib/live/liveStore";
 import { toolMeta as meta } from "@/lib/live/toolMeta";
 import { cn } from "@/lib/cn";
 
-import { CommandRow, CopyButton, SweepLabel } from "./ActivityControls";
+import { CommandRow, CopyButton, SweepLabel, UserBubble } from "./ActivityControls";
 import { useMotionTokens } from "@/lib/motion";
 import { Disclosure, Button, SidePanelHeader, sidePanel, Tooltip } from "@/components/ui";
 import { ToolGlyph } from "./ToolGlyph";
@@ -106,8 +106,7 @@ export function TranscriptPanel({ open, chatId, onClose, onSendAside, onNotForYo
             ))}
             {userPartial && userCaption && (
               <div className="flex flex-col items-end">
-                <div className="max-w-[85%] rounded-xl rounded-br-md bg-accent-soft px-3 py-1.5 text-body italic text-muted-strong">{userCaption}</div>
-                <CopyButton text={userCaption} />
+                <UserBubble text={userCaption} className="bg-accent-soft italic text-muted-strong" />
               </div>
             )}
             <AnimatePresence initial={false}>
@@ -143,11 +142,10 @@ function QueuedBubble({ id, text, images }: { id: string; text: string; images: 
   const drop = () => { const st = useLiveStore.getState(); st.set({ typedQueue: st.typedQueue.filter((q) => q.id !== id) }); };
   return (
     <div className="flex flex-col items-end gap-1">
-      <div className="ol-selectable max-w-[85%] whitespace-pre-wrap break-words rounded-xl rounded-br-md border border-dashed border-border-heavy px-3 py-1.5 text-body text-muted-foreground">
-        {images > 0 && <span className="mr-1 inline-flex items-center gap-1 text-faint"><ImageIcon className="size-3.5" />{images}</span>}{text}
-      </div>
+      <UserBubble text={text} className="border border-dashed border-border-heavy text-muted-foreground">
+        {images > 0 && <span className="mr-1 inline-flex items-center gap-1 text-faint"><ImageIcon className="size-3.5" />{images}</span>}
+      </UserBubble>
       <span className="flex items-center gap-2 text-micro text-faint">
-        <CopyButton text={text} />
         Sends when the reply ends
         {interrupt && <button type="button" onClick={interrupt} className="hit underline-offset-2 hover:text-foreground hover:underline">Send now</button>}
         <button type="button" onClick={drop} className="hit underline-offset-2 hover:text-foreground hover:underline">Remove</button>
@@ -250,8 +248,7 @@ const Message = memo(function Message({ msg, fresh, streaming, onSendAside, onNo
   if (msg.aside) {
     return (
       <div className={cn("flex flex-col items-end gap-0.5", rise)}>
-        <div className="ol-selectable max-w-[85%] rounded-xl rounded-br-md border border-dashed border-border px-3 py-1.5 text-body text-faint">{msg.text}</div>
-        <CopyButton text={msg.text} />
+        <UserBubble text={msg.text} className="border border-dashed border-border text-faint" />
         <span className="text-micro text-faint">
           Taken as side talk, not sent{onSendAside && <> · <button onClick={() => onSendAside(msg.id)} className="hit underline underline-offset-2 hover:text-foreground">Send it</button></>}
         </span>
@@ -268,8 +265,7 @@ const Message = memo(function Message({ msg, fresh, streaming, onSendAside, onNo
             {msg.images.map((src, i) => <img key={i} src={src} alt={`Attached image ${i + 1}`} className="max-h-28 max-w-full rounded-lg object-cover shadow-xs" />)}
           </div>
         )}
-        <div className={cn("ol-selectable max-w-[85%] whitespace-pre-wrap break-words rounded-xl rounded-br-md px-3 py-1.5 text-body", other ? "bg-foreground/10 text-foreground" : "bg-accent-soft text-foreground")}>{msg.text}</div>
-        <CopyButton text={msg.text} />
+        <UserBubble text={msg.text} className={other ? "bg-foreground/10 text-foreground" : "bg-accent-soft text-foreground"} />
         {msg.typed && <span className="flex items-center gap-1 text-micro text-faint"><Keyboard aria-hidden className="size-3" />Typed</span>}
         {/* Only a turn with a logged judgment: the mark is a training label. */}
         {msg.judged && onNotForYou && (msg.notForYou
@@ -282,7 +278,7 @@ const Message = memo(function Message({ msg, fresh, streaming, onSendAside, onNo
   }
 
   return (
-    <div className={cn("ol-cv flex min-w-0 flex-col gap-beat", rise)}>
+    <div className={cn("ol-cv flex min-w-0 flex-col gap-0.5", rise)}>
       <SweepLabel text="Thinking…" active={streaming && !msg.parts.length} tone="thinking" transient />
       {msg.parts.map((part, i) => {
         const live = streaming && i === msg.parts.length - 1;
@@ -290,7 +286,7 @@ const Message = memo(function Message({ msg, fresh, streaming, onSendAside, onNo
         if (part.kind === "tool") return <ToolRow key={i} part={part} />;
         if (part.kind === "acp_tool") return <ToolCallCard key={part.call.id} call={part.call} standalone />;
         return (
-          <div key={i} className="min-w-0">
+          <div key={i} className="min-w-0 w-fit max-w-full text-foreground">
             {live ? <div className="whitespace-pre-wrap text-body text-foreground">{part.text}</div>
               : <MarkdownText text={part.text} />}
             <CopyButton text={part.text} />
@@ -306,13 +302,13 @@ function ReasoningRow({ text, live }: { text: string; live: boolean }) {
   return (
     <div className="flex flex-col">
       <button type="button" onClick={() => setOpen(!expanded)} aria-expanded={expanded}
-        className="flex min-h-7 items-center gap-2 text-left text-label text-faint transition hover:text-foreground">
+        className="flex min-h-7 items-center gap-1.5 text-left text-label text-muted-foreground transition hover:text-foreground">
         <Brain aria-hidden className="size-3.5 shrink-0" />
         <SweepLabel text="Reasoning" active={live} tone="reasoning" />
         <ChevronRight aria-hidden className={cn("size-3 shrink-0 transition-transform motion-reduce:transition-none", expanded && "rotate-90")} />
       </button>
       <Disclosure open={expanded}>
-        <div className="min-w-0 pb-1 pl-5.5"><MarkdownText text={text} muted /><CopyButton text={text} label="Copy reasoning" /></div>
+        <div className="min-w-0 w-fit max-w-full pb-1 pl-5 text-muted-foreground"><MarkdownText text={text} muted /><CopyButton text={text} label="Copy reasoning" /></div>
       </Disclosure>
     </div>
   );
@@ -334,7 +330,7 @@ function ToolRow({ part }: { part: Extract<Part, { kind: "tool" }> }) {
       <span className={cn("shrink-0", failed && "text-destructive")}>{part.done ? m.label : `${m.active}…`}</span>
       {failed && <span className="shrink-0 text-micro text-destructive">failed</span>}
       {part.summary && <span className="min-w-0 flex-[1_1_12rem] whitespace-pre-wrap font-mono text-caption text-faint [overflow-wrap:anywhere]">{part.summary}</span>}
-      {part.summary && <CopyButton text={part.summary} label="Copy tool details" className="self-center" />}
+      {part.summary && <CopyButton text={part.summary} label="Copy tool details" className="self-end text-faint" />}
     </div>
   );
 }

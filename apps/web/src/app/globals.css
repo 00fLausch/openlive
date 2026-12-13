@@ -752,22 +752,25 @@ details > :not(summary) { transition: opacity var(--dur-fast) var(--ease-out-qua
 .wave-thinking { --wave: var(--color-accent); }
 .wave-reasoning { --wave: #29ce85; }
 .wave-terminal { --wave: #ff5265; }
-.activity-wave { color: var(--color-muted-foreground); }
-.wave-write, .wave-repeat {
-  animation-timing-function: ease-out;
-  animation-fill-mode: both;
+/* A narrow white tip, a colored wake and a dark trough on either side.
+   The 159% track leaves 130ms at each end of the 440ms crossing. */
+.activity-wave {
+  --ink: var(--color-muted-foreground);
+  --shade: color-mix(in srgb, var(--ink) 28%, var(--color-background));
+  background-image: linear-gradient(90deg,
+    var(--ink) 30%, var(--shade) 34%, var(--shade) 37%,
+    var(--wave) 42%, color-mix(in srgb, var(--wave) 72%, white) 46%,
+    white 48.5%, white 50.5%, var(--wave) 54%, var(--shade) 59%, var(--shade) 63%, var(--ink) 68%);
+  background-size: 159% 100%;
+  background-clip: text;
+  -webkit-background-clip: text;
+  color: transparent;
 }
-.wave-write { animation-name: activity-write; }
-.wave-repeat { animation-name: activity-repeat; }
-@keyframes activity-write {
-  0% { opacity: 0; color: var(--wave); }
-  18% { opacity: 1; color: var(--wave); text-shadow: 0 0 5px var(--wave); }
-  100% { opacity: 1; color: inherit; text-shadow: none; }
+@keyframes activity-cross {
+  from { background-position: 100% 0; }
+  to { background-position: 0% 0; }
 }
-@keyframes activity-repeat {
-  0%, 100% { color: inherit; text-shadow: none; }
-  18% { color: var(--wave); text-shadow: 0 0 5px var(--wave); }
-}
+@keyframes activity-write { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0); } }
 /* The same sweep in Dictate's chartreuse, toned toward the text colour so it reads in both themes. */
 .dictate-shimmer {
   background: linear-gradient(

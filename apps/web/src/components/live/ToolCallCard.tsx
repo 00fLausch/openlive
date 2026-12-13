@@ -45,7 +45,7 @@ export const ToolCallCard = memo(function ToolCallCard({ call, standalone }: { c
     <>
           {content.map((c, i) =>
             c.type === "text" ? (
-              <div key={i}><p className="whitespace-pre-wrap [overflow-wrap:anywhere] text-label text-muted-foreground">{c.text}</p><CopyButton text={c.text} label="Copy output" /></div>
+              <div key={i} className="text-muted-foreground"><p className="whitespace-pre-wrap [overflow-wrap:anywhere] text-label text-muted-foreground">{c.text}</p><CopyButton text={c.text} label="Copy output" /></div>
             ) : c.type === "diff" ? (
               <DiffView key={i} path={c.path} oldText={c.oldText} newText={c.newText} clipped={c.clipped} />
             ) : (
@@ -106,7 +106,7 @@ export const ToolCallCard = memo(function ToolCallCard({ call, standalone }: { c
         {hasBody && <ChevronRight aria-hidden className={cn("ml-auto size-3.5 shrink-0 transition-transform motion-reduce:transition-none", expanded && "rotate-90")} />}
       </button>
 
-      <CopyButton text={call.title} label="Copy tool title" />
+      <CopyButton text={call.title} label="Copy tool title" className="text-muted-foreground" />
       <Disclosure open={expanded}>
         <div className="flex flex-col gap-1.5 pb-1.5 pl-5.5 pt-0.5">
           {details}
@@ -175,7 +175,7 @@ function RawDisclosure({ label, json }: { label: string; json: string }) {
       </button>
       <Disclosure open={show}>
         <pre className="openlive-scroll mt-1 max-h-48 overflow-auto whitespace-pre-wrap [overflow-wrap:anywhere] rounded-lg bg-surface p-2 font-mono text-caption leading-relaxed text-muted-foreground">{pretty()}</pre>
-        <CopyButton text={pretty()} label="Copy input" />
+        <CopyButton text={pretty()} label="Copy input" className="text-muted-foreground" />
       </Disclosure>
     </div>
   );

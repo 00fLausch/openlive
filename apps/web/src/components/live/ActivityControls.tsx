@@ -4,7 +4,7 @@ import { createContext, useContext, useEffect, useRef, useState, type ReactNode 
 import { Check, ChevronRight, Copy, Terminal } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { toast } from "@/lib/toast";
-import { useReducedMotion } from "motion/react";
+import { motion, useReducedMotion } from "motion/react";
 import { Disclosure, Swap, Tooltip } from "@/components/ui";
 
 const InsideTerminal = createContext(false);
@@ -31,22 +31,42 @@ export function SweepLabel({ text, active, tone, transient = false }: {
 
   if (!active && transient && (resting || reduced)) return null;
   if (resting || reduced) return <span className="min-w-0 truncate text-muted-foreground">{text}</span>;
-  const letters = Array.from(segmenter.segment(text), item => item.segment);
+  const count = Math.max(1, Array.from(segmenter.segment(text)).length);
   return (
-    <span key={pass} className={cn("activity-wave min-w-0 truncate", "wave-" + tone)}>
-      <span className="sr-only">{text}</span>
-      <span aria-hidden>{letters.map((letter, index) => (
-        <span key={index} className={pass === 1 ? "wave-write" : "wave-repeat"}
-          onAnimationEnd={index === letters.length - 1 ? () => setResting(true) : undefined}
-          style={{ animationDelay: (index * travel / Math.max(1, letters.length - 1)) + "ms", animationDuration: tail + "ms" }}>
-          {letter}
-        </span>
-      ))}</span>
+    <span key={pass} className={cn("activity-wave inline-block min-w-0 truncate align-middle", "wave-" + tone)}
+      style={{ animation: "activity-cross " + (travel + tail) + "ms linear both" +
+        (pass === 1 ? ", activity-write " + travel + "ms steps(" + count + ", start) " + (tail / 2) + "ms both" : "") }}
+      onAnimationEnd={event => { if (event.animationName === "activity-cross") setResting(true); }}>
+      {text}
     </span>
   );
 }
 
-export function CopyButton({ text, label = "Copy message", className }: { text: string | (() => string); label?: string; className?: string }) {
+export function UserBubble({ text, className, children }: { text: string; className: string; children?: ReactNode }) {
+  const [flight, setFlight] = useState<{ id: number; text: string } | null>(null);
+  const reduce = useReducedMotion();
+  const shape = cn("relative whitespace-pre-wrap rounded-xl rounded-br-md px-3 py-1.5 text-body [overflow-wrap:anywhere]", className, text && "pr-6");
+  return (
+    <div className="relative max-w-[85%]">
+      <div className={shape}>
+        {children}{text}
+        <CopyButton text={text} onCopied={() => setFlight({ id: performance.now(), text })} />
+      </div>
+      {flight && <motion.div key={flight.id} aria-hidden inert
+        className={cn(shape, "pointer-events-none absolute inset-0 z-10")}
+        initial={{ opacity: 1, y: 0, filter: "brightness(1)" }}
+        animate={{ opacity: [1, 1, 0], y: [0, 0, reduce ? 0 : -38], filter: ["brightness(1)", "brightness(1.85)", "brightness(1.1)"] }}
+        transition={{ duration: reduce ? 0.32 : 0.85, times: [0, 0.18, 1], ease: "easeOut" }}
+        onAnimationComplete={() => setFlight(current => current === flight ? null : current)}>
+        {children}{flight.text}
+      </motion.div>}
+    </div>
+  );
+}
+
+export function CopyButton({ text, label = "Copy message", className, onCopied }: {
+  text: string | (() => string); label?: string; className?: string; onCopied?: () => void;
+}) {
   const [ok, setOk] = useState(false);
   const timer = useRef<number | undefined>(undefined);
   useEffect(() => () => clearTimeout(timer.current), []);
@@ -55,6 +75,7 @@ export function CopyButton({ text, label = "Copy message", className }: { text: 
   async function copy() {
     try {
       await navigator.clipboard.writeText(typeof text === "function" ? text() : text);
+      if (onCopied) { onCopied(); return; }
       clearTimeout(timer.current);
       setOk(true);
       timer.current = window.setTimeout(() => setOk(false), 1400);
@@ -64,11 +85,17 @@ export function CopyButton({ text, label = "Copy message", className }: { text: 
     }
   }
 
+  if (onCopied) return (
+    <button type="button" aria-label={label} onClick={copy}
+      className="absolute bottom-0 right-0 flex size-8 items-end justify-end rounded-br-md p-1.5 text-inherit opacity-80 hover:opacity-100">
+      <Copy aria-hidden className="size-[10px]" />
+    </button>
+  );
   return (
-    <Tooltip label={ok ? "Copied" : label} className={cn("flex w-fit leading-none", className)}>
+    <Tooltip label={ok ? "Copied" : label} className={cn("ml-auto flex w-fit leading-none", className)}>
       <button type="button" aria-label={ok ? "Copied" : label} onClick={copy}
-        className="relative grid size-[18px] place-items-center rounded-sm after:absolute after:-inset-1 text-faint transition hover:bg-foreground/10 hover:text-foreground">
-        <Swap id={ok ? "ok" : "copy"}>{ok ? <Check className="ol-pop size-3.5 text-success" /> : <Copy className="size-3" />}</Swap>
+        className="relative grid size-3.5 place-items-center text-inherit opacity-80 transition after:absolute after:-inset-2 hover:opacity-100">
+        <Swap id={ok ? "ok" : "copy"}>{ok ? <Check className="ol-pop size-3" /> : <Copy className="size-[11px]" />}</Swap>
       </button>
     </Tooltip>
   );
@@ -78,18 +105,19 @@ export function CommandRow({ command, running, status, children, copyAll }: {
   command: string; running: boolean; status?: ReactNode; children?: ReactNode; copyAll?: () => string;
 }) {
   const [open, setOpen] = useState(false);
-  const name = command.trim().split(/\s+/, 1)[0] || "Terminal";
+  const first = command.trim().split(/\s+/, 1)[0] ?? "";
+  const name = /^\p{L}[\p{L}\p{N}._-]*$/u.test(first) ? first : "Shell";
   return (
     <div className="min-w-0">
       <button type="button" aria-expanded={open} onClick={() => setOpen(v => !v)}
-        className="flex min-h-8 w-full min-w-0 items-center gap-2 text-left text-label text-muted-foreground hover:text-foreground">
+        className="flex min-h-7 w-full min-w-0 items-center gap-1.5 text-left text-label text-muted-foreground hover:text-foreground">
         <Terminal aria-hidden className="size-3.5 shrink-0" />
         <SweepLabel text={name} active={running} tone="terminal" />
-        {status}
         <ChevronRight aria-hidden className={cn("size-3 shrink-0 transition-transform", open && "rotate-90")} />
+        {status}
       </button>
       <Disclosure open={open}>
-        <div className="min-w-0 pb-1 pl-5.5">
+        <div className="min-w-0 pb-1 pl-5 text-muted-foreground">
           <pre className="whitespace-pre-wrap font-mono text-caption [overflow-wrap:anywhere]">{command}</pre>
           <InsideTerminal.Provider value>{children}</InsideTerminal.Provider>
           <CopyButton text={copyAll ?? command} label="Copy entire terminal" className="mt-0.5" />
