@@ -77,13 +77,13 @@ export function SweepLabel({ text, active, tone, expanded, transient = false }: 
 export function UserBubble({ text, className, children }: { text: string; className: string; children?: ReactNode }) {
   const [flight, setFlight] = useState<{ id: number; text: string } | null>(null);
   const reduce = useReducedMotion();
-  const shape = cn("relative whitespace-pre-wrap rounded-xl rounded-br-md px-3 py-1.5 text-body [overflow-wrap:anywhere]", className, text && "pr-5");
+  const shape = cn("relative whitespace-pre-wrap rounded-xl rounded-br-md px-3 py-1.5 text-body [overflow-wrap:anywhere]", className);
   return (
-    <div className="relative max-w-[85%]">
+    <div className={cn("relative max-w-[85%]", text.trim() && "mb-4")}>
       <div className={shape}>
         {children}{text}
-        <CopyButton text={text} onCopied={() => setFlight({ id: performance.now(), text })} />
       </div>
+      <CopyButton text={text} onCopied={() => setFlight({ id: performance.now(), text })} />
       {flight && <motion.div key={flight.id} aria-hidden inert
         className={cn(shape, "pointer-events-none absolute inset-0 z-10")}
         initial={{ opacity: 1, y: 0, filter: "brightness(1)" }}
@@ -143,8 +143,8 @@ export function CopyButton({ text, label = "Copy message", className, onCopied }
 
   if (onCopied) return (
     <button type="button" aria-label={label} onClick={copy}
-      className="absolute bottom-0 right-0 flex size-8 items-end justify-end rounded-br-md p-1 text-inherit opacity-80 hover:opacity-100">
-      <Copy aria-hidden className="size-2" />
+      className="absolute top-full right-0 grid size-4 place-items-center text-muted-foreground after:absolute after:-inset-2 hover:text-foreground">
+      <Copy aria-hidden className="size-[7px]" />
     </button>
   );
   return (

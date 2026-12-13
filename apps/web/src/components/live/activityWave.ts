@@ -49,12 +49,16 @@ export function waveGradient(tone: WaveTone, intro: boolean) {
 export function waveMotion(phase: WavePhase, tone: WaveTone) {
   const s = profile;
   const start = phase === "intro" ? s.width * s.nose / 100 : s.width + s.front;
-  // The gradient is seven label widths wide. Reverse the same path on the return leg.
+  // Turn just beyond the last glyph while the blue tail is still visible.
+  // Shorten the time in proportion to the path to preserve the travel speed.
+  const fullDistance = 100 + start + s.width + s.tail;
+  const distance = tone === "thinking" ? start + 108 : fullDistance;
   const frames = Array.from({ length: 61 }, (_, i) => {
     const f = phase === "return" ? 1 - i / 60 : i / 60;
-    const x = -start + (f + (smooth(f) - f) * s.ease / 100) * (100 + start + s.width + s.tail);
+    const x = -start + (f + (smooth(f) - f) * s.ease / 100) * distance;
     return { backgroundPosition: (350 - x) / 6 + "% 50%" };
   });
-  const duration = phase === "intro" ? s.intro : s.run;
-  return { frames, duration: tone === "thinking" ? Math.round(duration * 0.8) : duration };
+  const base = phase === "intro" ? s.intro : s.run;
+  const duration = tone === "thinking" ? base * 0.8 * distance / fullDistance : base * 1.12;
+  return { frames, duration: Math.round(duration) };
 }
