@@ -612,7 +612,8 @@ export function useLiveSession(chatId: string) {
           // rate (~3-6/s) instead of 60fps for the whole time the agent speaks.
           const step = () => {
             if (id !== assistantId.current) return; // turn moved on
-            const idx = Math.min(words.length, wordsHeard(revealAt.current, performance.now() - startedAt));
+            // Give the chat fade a head start. Interruption accounting still uses actual audio time.
+            const idx = Math.min(words.length, wordsHeard(revealAt.current, performance.now() - startedAt + 110));
             if (idx !== lastIdx) {
               lastIdx = idx;
               const revealed = sentence.slice(0, words[idx - 1]![1]);
@@ -790,7 +791,7 @@ export function useLiveSession(chatId: string) {
     client.current?.userText(text, frames, wordsAt, speaker, aside, !!typed);
     turnStartedAt.current = Date.now();
     set({ userCaption: "", userPartial: false, agentCaption: "",
-      ...(!typed && !aside ? { sentSpeech: { text, at: performance.now() } } : {}) });
+      ...(!typed && !aside ? { sentSpeech: { text, at: performance.now(), preview: st0.userCaption } } : {}) });
     if (assistantId.current) chatStore.liveFinish(chatId, assistantId.current);
     resetTranscript(); // new turn → the word reveal starts fresh (don't carry prior spoken text)
     assistantId.current = chatStore.liveUserTurn(chatId, text, wordsAt, speaker, judged, typed && { images: typed.map((i) => `data:${i.mime};base64,${i.data}`) });

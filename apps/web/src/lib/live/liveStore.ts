@@ -27,7 +27,7 @@ interface LiveState {
   screenStream: MediaStream | null;
   cameraStream: MediaStream | null;
   userCaption: string;
-  sentSpeech?: { text: string; at: number };
+  sentSpeech?: { text: string; at: number; preview?: string };
   userPartial: boolean; // true while the user caption is still interim (greyed)
   revealingMessageId?: string; // Audio may still reveal words after the server sends done.
   agentCaption: string;

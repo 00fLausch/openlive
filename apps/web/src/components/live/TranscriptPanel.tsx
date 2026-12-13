@@ -106,7 +106,7 @@ export function TranscriptPanel({ open, chatId, onClose, onSendAside, onNotForYo
             ))}
             {userPartial && userCaption && (
               <div className="flex flex-col items-end">
-                <UserBubble text={userCaption} className="bg-accent-soft italic text-muted-strong" />
+                <UserBubble text={userCaption} displayText={<SpokenInput text={userCaption} />} className="bg-accent-soft italic text-muted-strong" />
               </div>
             )}
             <AnimatePresence initial={false}>
@@ -243,48 +243,90 @@ const MarkdownText = memo(function MarkdownText({ text, muted }: { text: string;
 
 const letters = new Intl.Segmenter(undefined, { granularity: "grapheme" });
 
-function AnswerText({ text, writing }: { text: string; writing: boolean }) {
+function useLetterFade(text: string, reverse: boolean, enabled: boolean, preview = "") {
   const reduced = useReducedMotion();
-  const line = useRef<HTMLDivElement>(null);
-  const nextAt = useRef(0);
+  const line = useRef<HTMLSpanElement>(null);
+  const initial = useRef(preview);
   const [finishing, setFinishing] = useState(false);
 
   useLayoutEffect(() => {
     const node = line.current;
     if (!node) return;
-    const previous = node.textContent ?? "";
-    if (reduced || !text.startsWith(previous)) {
+    if (initial.current) {
+      node.textContent = initial.current;
+      initial.current = "";
+    }
+    if (reduced) {
       node.textContent = text;
-      nextAt.current = 0;
       setFinishing(false);
       return;
     }
 
-    // Keep earlier letters moving when the next voice chunk arrives.
-    // Group unusually large updates to bound the number of animations.
-    const delta = text.slice(previous.length);
-    const parts = Array.from(letters.segment(delta), part => part.segment);
-    const now = performance.now();
-    const stride = Math.max(1, Math.ceil(parts.length / 128));
-    const step = Math.min(20, 180 * stride / Math.max(1, parts.length));
-    for (let i = 0; i < parts.length; i += stride) {
-      const span = document.createElement("span");
-      span.textContent = parts.slice(i, i + stride).join("");
-      node.append(span);
-      const delay = Math.min(220, Math.max(0, nextAt.current - now));
-      span.animate([{ opacity: 0 }, { opacity: 1 }], { delay, duration: 160, easing: "ease-out", fill: "backwards" });
-      nextAt.current = now + delay + step;
+    // Preserve letters already fading in, even when ASR corrects the last word.
+    const previous = node.textContent ?? "";
+    let prefix = previous.length;
+    if (!text.startsWith(previous)) {
+      prefix = 0;
+      for (const { segment } of letters.segment(previous)) {
+        if (!text.startsWith(segment, prefix)) break;
+        prefix += segment.length;
+      }
+      let kept = 0;
+      for (const child of Array.from(node.childNodes)) {
+        const length = child.textContent?.length ?? 0;
+        if (kept >= prefix) child.remove();
+        else if (kept + length > prefix) child.textContent = child.textContent!.slice(0, prefix - kept);
+        kept += length;
+      }
     }
-    if (parts.length) setFinishing(true);
-    const timer = window.setTimeout(() => {
+
+    const parts = Array.from(letters.segment(text.slice(prefix)), part => part.segment);
+    const stride = Math.max(1, Math.ceil(parts.length / 128));
+    const count = Math.ceil(parts.length / stride);
+    const step = Math.min(28, 240 / Math.max(1, count - 1));
+    // Each new chunk starts immediately, overlapping the preceding fade.
+    // Reverse the timing only, never the actual text or reading order.
+    for (let i = 0; i < count; i++) {
+      const span = document.createElement("span");
+      span.textContent = parts.slice(i * stride, (i + 1) * stride).join("");
+      node.append(span);
+      const delay = (reverse ? count - 1 - i : i) * step;
+      span.animate([{ opacity: 0 }, { opacity: 1 }], {
+        delay, duration: 360, easing: "cubic-bezier(.22,.1,.32,1)", fill: "backwards",
+      });
+    }
+    const running = node.getAnimations({ subtree: true });
+    if (!running.length) {
       node.textContent = text;
       setFinishing(false);
-    }, Math.max(0, nextAt.current + 160 - now));
-    return () => window.clearTimeout(timer);
-  }, [text, writing, reduced]);
+      return;
+    }
+    setFinishing(true);
+    let current = true;
+    void Promise.allSettled(running.map(animation => animation.finished)).then(() => {
+      if (!current) return;
+      node.textContent = text;
+      setFinishing(false);
+    });
+    return () => { current = false; };
+  }, [text, enabled, reduced, reverse]);
 
+  return { line, finishing };
+}
+
+function SpokenInput({ text, sent = false }: { text: string; sent?: boolean }) {
+  const [preview] = useState(() => {
+    const speech = useLiveStore.getState().sentSpeech;
+    return sent && speech?.text === text ? speech.preview : "";
+  });
+  const { line } = useLetterFade(text, true, true, preview);
+  return <span ref={line} />;
+}
+
+function AnswerText({ text, writing }: { text: string; writing: boolean }) {
+  const { line, finishing } = useLetterFade(text, false, writing);
   return writing || finishing
-    ? <div ref={line} className="whitespace-pre-wrap text-body text-foreground" />
+    ? <div className="whitespace-pre-wrap text-body text-foreground"><span ref={line} /></div>
     : <><MarkdownText text={text} /><CopyButton text={text} /></>;
 }
 
@@ -313,7 +355,8 @@ const Message = memo(function Message({ msg, fresh, streaming, onSendAside, onNo
             {msg.images.map((src, i) => <img key={i} src={src} alt={`Attached image ${i + 1}`} className="max-h-28 max-w-full rounded-lg object-cover shadow-xs" />)}
           </div>
         )}
-        <UserBubble text={msg.text} className={other ? "bg-foreground/10 text-foreground" : "bg-accent-soft text-foreground"} />
+        <UserBubble text={msg.text} displayText={fresh && !msg.typed && !other ? <SpokenInput text={msg.text} sent /> : undefined}
+          className={other ? "bg-foreground/10 text-foreground" : "bg-accent-soft text-foreground"} />
         {msg.typed && <span className="flex items-center gap-1 text-micro text-faint"><Keyboard aria-hidden className="size-3" />Typed</span>}
         {/* Only a turn with a logged judgment: the mark is a training label. */}
         {msg.judged && onNotForYou && (msg.notForYou

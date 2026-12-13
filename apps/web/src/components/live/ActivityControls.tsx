@@ -74,14 +74,14 @@ export function SweepLabel({ text, active, tone, expanded, transient = false }: 
   );
 }
 
-export function UserBubble({ text, className, children }: { text: string; className: string; children?: ReactNode }) {
+export function UserBubble({ text, className, children, displayText }: { text: string; className: string; children?: ReactNode; displayText?: ReactNode }) {
   const [flight, setFlight] = useState<{ id: number; text: string } | null>(null);
   const reduce = useReducedMotion();
   const shape = cn("relative whitespace-pre-wrap rounded-xl rounded-br-md px-3 py-1.5 text-body [overflow-wrap:anywhere]", className);
   return (
     <div className={cn("relative max-w-[85%]", text.trim() && "mb-4")}>
       <div className={shape}>
-        {children}{text}
+        {children}{displayText ?? text}
       </div>
       <CopyButton text={text} onCopied={() => setFlight({ id: performance.now(), text })} />
       {flight && <motion.div key={flight.id} aria-hidden inert
