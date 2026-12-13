@@ -760,6 +760,11 @@ details > :not(summary) { transition: opacity var(--dur-fast) var(--ease-out-qua
   mask-repeat: no-repeat;
   mask-position: left center;
 }
+.activity-icon > svg { display: none; }
+.activity-arrow {
+  mask-size: .8em .8em;
+  mask-position: right center;
+}
 .activity-text {
   padding-left: 1.24em;
   background-clip: text;

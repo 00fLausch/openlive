@@ -1,7 +1,7 @@
 "use client";
 
 import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { Brain, ChevronRight, Copy, Sparkles, Terminal } from "lucide-react";
+import { Brain, ChevronDown, ChevronRight, Copy, Sparkles, Terminal } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { toast } from "@/lib/toast";
 import { motion, useReducedMotion } from "motion/react";
@@ -12,8 +12,8 @@ import { waveGradient, waveInk, waveMotion, wavePause, waveSize, type WavePhase,
 const InsideTerminal = createContext(false);
 const icons = { thinking: Sparkles, reasoning: Brain, terminal: Terminal };
 
-export function SweepLabel({ text, active, tone, transient = false }: {
-  text: string; active: boolean; tone: WaveTone; transient?: boolean;
+export function SweepLabel({ text, active, tone, expanded, transient = false }: {
+  text: string; active: boolean; tone: WaveTone; expanded?: boolean; transient?: boolean;
 }) {
   const reduced = useReducedMotion();
   const [phase, setPhase] = useState<WavePhase | null>(active && !reduced ? "intro" : null);
@@ -27,42 +27,49 @@ export function SweepLabel({ text, active, tone, transient = false }: {
     const next = window.setTimeout(() => {
       setPhase(started.current ? "forward" : "intro");
       started.current = true;
-    }, started.current ? wavePause : 0);
+    }, started.current ? wavePause(tone) : 0);
     return () => clearTimeout(next);
-  }, [active, phase, reduced]);
+  }, [active, phase, reduced, tone]);
 
-  // A new row may start while this one finishes its current pass.
+  const moving = !!phase && !reduced;
+  const Arrow = expanded ? ChevronDown : ChevronRight;
+
+  // Update the masks independently so toggling a disclosure never restarts its wave.
   useLayoutEffect(() => {
-    const node = label.current;
-    if (!node || !phase || reduced) return;
-    const svg = node.querySelector("svg")!;
-    const icon = node.querySelector<HTMLElement>(".activity-icon")!;
-    const mask = 'url("data:image/svg+xml,' + encodeURIComponent(new XMLSerializer().serializeToString(svg)) + '")';
-    icon.style.maskImage = mask;
-    icon.style.webkitMaskImage = mask;
-    const { frames, duration } = waveMotion(phase);
-    const animate = (layer: HTMLElement) => {
-      layer.style.backgroundImage = waveGradient(tone, phase === "intro");
-      return layer.animate(frames, { duration, fill: "both" });
-    };
-    const iconRun = animate(icon);
-    const textRun = animate(node.querySelector<HTMLElement>(".activity-text")!);
-    textRun.onfinish = () => setPhase(tone === "thinking" && phase !== "return" ? "return" : null);
+    if (!moving) return;
+    label.current?.querySelectorAll<HTMLElement>(".activity-icon").forEach(layer => {
+      const svg = layer.querySelector("svg")!;
+      const mask = 'url("data:image/svg+xml,' + encodeURIComponent(new XMLSerializer().serializeToString(svg)) + '")';
+      layer.style.maskImage = mask;
+      layer.style.webkitMaskImage = mask;
+    });
+  }, [moving, expanded, tone]);
+
+  useLayoutEffect(() => {
+    if (!label.current || !phase || reduced) return;
+    const { frames, duration } = waveMotion(phase, tone);
+    const runs = Array.from(label.current.querySelectorAll<HTMLElement>(".activity-icon, .activity-text"),
+      layer => layer.animate(frames, { duration, fill: "both" }));
+    const main = runs[0]!;
+    main.onfinish = () => setPhase(tone === "thinking" && phase !== "return" ? "return" : null);
     return () => {
-      textRun.onfinish = null;
-      textRun.cancel();
-      iconRun.cancel();
+      main.onfinish = null;
+      runs.forEach(run => run.cancel());
     };
   }, [phase, tone, reduced]);
 
-  const moving = !!phase && !reduced;
   if (!active && transient && !moving) return null;
+  // React removes the gradient together with the text clip when the pass ends.
+  const paint = moving ? { backgroundImage: waveGradient(tone, phase === "intro") } : undefined;
   return (
     <span ref={label} className="relative inline-flex w-fit min-w-0 max-w-full items-center"
       style={{ fontSize: waveSize, color: waveInk }}>
-      <Icon aria-hidden className={moving ? "absolute opacity-0 pointer-events-none" : "mr-[.3em] size-[.94em] shrink-0"} />
-      {moving && <span aria-hidden className="activity-icon" />}
-      <span className={moving ? "activity-text truncate" : "truncate"}>{text}</span>
+      {moving ? <span aria-hidden className="activity-icon" style={paint}><Icon /></span>
+        : <Icon aria-hidden className="mr-[.3em] size-[.94em] shrink-0" />}
+      <span style={paint} className={cn("truncate", moving && "activity-text", moving && expanded !== undefined && "pr-[1.2em]")}>{text}</span>
+      {expanded !== undefined && (moving
+        ? <span aria-hidden className="activity-icon activity-arrow" style={paint}><Arrow /></span>
+        : <ChevronRight aria-hidden className={cn("ml-[.4em] size-[.8em] shrink-0 transition-transform motion-reduce:transition-none", expanded && "rotate-90")} />)}
     </span>
   );
 }
@@ -160,8 +167,7 @@ export function CommandRow({ command, running, status, children, copyAll }: {
     <div className="min-w-0">
       <button type="button" aria-expanded={open} onClick={() => setOpen(v => !v)}
         className="flex min-h-7 w-full min-w-0 items-center gap-1.5 text-left text-label text-muted-foreground hover:text-foreground">
-        <SweepLabel text={name} active={running} tone="terminal" />
-        <ChevronRight aria-hidden className={cn("size-3 shrink-0 transition-transform", open && "rotate-90")} />
+        <SweepLabel text={name} active={running} tone="terminal" expanded={open} />
         {status}
       </button>
       <Disclosure open={open}>

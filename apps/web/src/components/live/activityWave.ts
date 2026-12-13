@@ -11,7 +11,7 @@ const colors: Record<"thinking" | "reasoning" | "terminal", [number[], number[]]
 };
 export type WaveTone = keyof typeof colors;
 export type WavePhase = "intro" | "forward" | "return";
-export const wavePause = profile.wait;
+export const wavePause = (tone: WaveTone) => tone === "thinking" ? 500 : profile.wait;
 export const waveSize = profile.size;
 const gray = [162, 166, 176].map(v => Math.round(v * profile.gray / 100));
 export const waveInk = "rgb(" + gray.join(",") + ")";
@@ -46,7 +46,7 @@ export function waveGradient(tone: WaveTone, intro: boolean) {
   return gradient;
 }
 
-export function waveMotion(phase: WavePhase) {
+export function waveMotion(phase: WavePhase, tone: WaveTone) {
   const s = profile;
   const start = phase === "intro" ? s.width * s.nose / 100 : s.width + s.front;
   // The gradient is seven label widths wide. Reverse the same path on the return leg.
@@ -55,5 +55,6 @@ export function waveMotion(phase: WavePhase) {
     const x = -start + (f + (smooth(f) - f) * s.ease / 100) * (100 + start + s.width + s.tail);
     return { backgroundPosition: (350 - x) / 6 + "% 50%" };
   });
-  return { frames, duration: phase === "intro" ? s.intro : s.run };
+  const duration = phase === "intro" ? s.intro : s.run;
+  return { frames, duration: tone === "thinking" ? Math.round(duration * 0.8) : duration };
 }
