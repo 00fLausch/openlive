@@ -1,43 +1,68 @@
 "use client";
 
-import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
-import { ChevronRight, Copy, Terminal } from "lucide-react";
+import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { Brain, ChevronRight, Copy, Sparkles, Terminal } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { toast } from "@/lib/toast";
 import { motion, useReducedMotion } from "motion/react";
 import { Disclosure, Tooltip } from "@/components/ui";
 
-const InsideTerminal = createContext(false);
-const segmenter = new Intl.Segmenter(undefined, { granularity: "grapheme" });
-const travel = 440;
-const tail = 260;
-const pause = 2000;
+import { waveGradient, waveInk, waveMotion, wavePause, waveSize, type WavePhase, type WaveTone } from "./activityWave";
 
-/** Each row owns one finite pass. Going idle cancels only the next pass. */
+const InsideTerminal = createContext(false);
+const icons = { thinking: Sparkles, reasoning: Brain, terminal: Terminal };
+
 export function SweepLabel({ text, active, tone, transient = false }: {
-  text: string; active: boolean; tone: "thinking" | "reasoning" | "terminal"; transient?: boolean;
+  text: string; active: boolean; tone: WaveTone; transient?: boolean;
 }) {
   const reduced = useReducedMotion();
-  const [pass, setPass] = useState(active && !reduced ? 1 : 0);
-  const [resting, setResting] = useState(!active || !!reduced);
-  useEffect(() => {
-    if (!active || !resting || reduced) return;
-    const next = window.setTimeout(() => {
-      setResting(false);
-      setPass(n => n + 1);
-    }, pass ? pause : 0);
-    return () => clearTimeout(next);
-  }, [active, resting, reduced, pass]);
+  const [phase, setPhase] = useState<WavePhase | null>(active && !reduced ? "intro" : null);
+  const started = useRef(!!phase);
+  const label = useRef<HTMLSpanElement>(null);
+  const Icon = icons[tone];
 
-  if (!active && transient && (resting || reduced)) return null;
-  if (resting || reduced) return <span className="min-w-0 truncate text-muted-foreground">{text}</span>;
-  const count = Math.max(1, Array.from(segmenter.segment(text)).length);
+  useEffect(() => {
+    if (reduced) { setPhase(null); return; }
+    if (!active || phase) return;
+    const next = window.setTimeout(() => {
+      setPhase(started.current ? "forward" : "intro");
+      started.current = true;
+    }, started.current ? wavePause : 0);
+    return () => clearTimeout(next);
+  }, [active, phase, reduced]);
+
+  // A new row may start while this one finishes its current pass.
+  useLayoutEffect(() => {
+    const node = label.current;
+    if (!node || !phase || reduced) return;
+    const svg = node.querySelector("svg")!;
+    const icon = node.querySelector<HTMLElement>(".activity-icon")!;
+    const mask = 'url("data:image/svg+xml,' + encodeURIComponent(new XMLSerializer().serializeToString(svg)) + '")';
+    icon.style.maskImage = mask;
+    icon.style.webkitMaskImage = mask;
+    const { frames, duration } = waveMotion(phase);
+    const animate = (layer: HTMLElement) => {
+      layer.style.backgroundImage = waveGradient(tone, phase === "intro");
+      return layer.animate(frames, { duration, fill: "both" });
+    };
+    const iconRun = animate(icon);
+    const textRun = animate(node.querySelector<HTMLElement>(".activity-text")!);
+    textRun.onfinish = () => setPhase(tone === "thinking" && phase !== "return" ? "return" : null);
+    return () => {
+      textRun.onfinish = null;
+      textRun.cancel();
+      iconRun.cancel();
+    };
+  }, [phase, tone, reduced]);
+
+  const moving = !!phase && !reduced;
+  if (!active && transient && !moving) return null;
   return (
-    <span key={pass} className={cn("activity-wave inline-block min-w-0 truncate align-middle", "wave-" + tone)}
-      style={{ animation: "activity-cross " + (travel + tail) + "ms linear both" +
-        (pass === 1 ? ", activity-write " + travel + "ms steps(" + count + ", start) " + (tail / 2) + "ms both" : "") }}
-      onAnimationEnd={event => { if (event.animationName === "activity-cross") setResting(true); }}>
-      {text}
+    <span ref={label} className="relative inline-flex w-fit min-w-0 max-w-full items-center"
+      style={{ fontSize: waveSize, color: waveInk }}>
+      <Icon aria-hidden className={moving ? "absolute opacity-0 pointer-events-none" : "mr-[.3em] size-[.94em] shrink-0"} />
+      {moving && <span aria-hidden className="activity-icon" />}
+      <span className={moving ? "activity-text truncate" : "truncate"}>{text}</span>
     </span>
   );
 }
@@ -135,7 +160,6 @@ export function CommandRow({ command, running, status, children, copyAll }: {
     <div className="min-w-0">
       <button type="button" aria-expanded={open} onClick={() => setOpen(v => !v)}
         className="flex min-h-7 w-full min-w-0 items-center gap-1.5 text-left text-label text-muted-foreground hover:text-foreground">
-        <Terminal aria-hidden className="size-3.5 shrink-0" />
         <SweepLabel text={name} active={running} tone="terminal" />
         <ChevronRight aria-hidden className={cn("size-3 shrink-0 transition-transform", open && "rotate-90")} />
         {status}

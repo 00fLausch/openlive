@@ -5,7 +5,7 @@ import { AnimatePresence, motion } from "motion/react";
 import { useShallow } from "zustand/react/shallow";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
-import { AlertCircle, ArrowDown, Brain, Check, ChevronRight, Download, Image as ImageIcon, Keyboard, ListTodo, Loader2, PanelRightClose } from "lucide-react";
+import { AlertCircle, ArrowDown, Check, ChevronRight, Download, Image as ImageIcon, Keyboard, ListTodo, Loader2, PanelRightClose } from "lucide-react";
 import { useChat, type ChatMsg, type Part } from "@/lib/chatStore";
 import { usePresence } from "@/lib/usePopIn";
 import { useLiveStore } from "@/lib/live/liveStore";
@@ -305,7 +305,6 @@ function ReasoningRow({ text, live }: { text: string; live: boolean }) {
     <div className="flex flex-col">
       <button type="button" onClick={() => setOpen(!expanded)} aria-expanded={expanded}
         className="flex min-h-7 items-center gap-1.5 text-left text-label text-muted-foreground transition hover:text-foreground">
-        <Brain aria-hidden className="size-3.5 shrink-0" />
         <SweepLabel text="Reasoning" active={live} tone="reasoning" />
         <ChevronRight aria-hidden className={cn("size-3 shrink-0 transition-transform motion-reduce:transition-none", expanded && "rotate-90")} />
       </button>
