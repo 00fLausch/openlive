@@ -11,7 +11,7 @@ const InsideTerminal = createContext(false);
 const segmenter = new Intl.Segmenter(undefined, { granularity: "grapheme" });
 const travel = 440;
 const tail = 260;
-const pause = 900;
+const pause = 2000;
 
 /** Each row owns one finite pass. Going idle cancels only the next pass. */
 export function SweepLabel({ text, active, tone, transient = false }: {
