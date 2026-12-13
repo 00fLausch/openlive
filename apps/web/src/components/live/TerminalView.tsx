@@ -1,6 +1,7 @@
 "use client";
 
-import { memo, useEffect, useRef } from "react";
+import { CopyButton } from "./ActivityControls";
+import { memo } from "react";
 import { useLiveStore } from "@/lib/live/liveStore";
 import { cn } from "@/lib/cn";
 
@@ -16,19 +17,13 @@ export const TerminalView = memo(function TerminalView({ terminalId, snapshotOut
   const truncated = live?.truncated ?? false;
   const running = live !== undefined && live.exitCode === undefined;
 
-  // Pin to the bottom while the command runs (tail -f feel); leave the user's
-  // scroll alone once it's done.
-  const pre = useRef<HTMLPreElement>(null);
-  useEffect(() => {
-    if (running && pre.current) pre.current.scrollTop = pre.current.scrollHeight;
-  }, [output, running]);
-
   return (
     <div className="overflow-hidden rounded-lg bg-surface shadow-xs">
       {truncated && <div className="border-b border-border/60 px-2.5 py-1 text-caption text-faint">Earlier output truncated</div>}
-      <pre ref={pre} className="openlive-scroll max-h-64 overflow-auto whitespace-pre-wrap [overflow-wrap:anywhere] p-2.5 font-mono text-caption leading-relaxed text-foreground">
+      <pre className=" whitespace-pre-wrap [overflow-wrap:anywhere] p-2.5 font-mono text-caption leading-relaxed text-foreground">
         {output || (running ? "…" : "")}
       </pre>
+      <CopyButton text={output} label="Copy terminal output" />
       {exitCode != null && (
         <div className={cn(
           "border-t border-border/60 px-2.5 py-1 text-caption",

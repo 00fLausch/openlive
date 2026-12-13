@@ -1,20 +1,20 @@
 "use client";
 
-import { memo, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { memo, useLayoutEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { useShallow } from "zustand/react/shallow";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
-import { AlertCircle, ArrowDown, Brain, Check, ChevronRight, Copy, Download, Image as ImageIcon, Keyboard, ListTodo, Loader2, PanelRightClose } from "lucide-react";
+import { AlertCircle, ArrowDown, Brain, Check, ChevronRight, Download, Image as ImageIcon, Keyboard, ListTodo, Loader2, PanelRightClose } from "lucide-react";
 import { useChat, type ChatMsg, type Part } from "@/lib/chatStore";
 import { usePresence } from "@/lib/usePopIn";
 import { useLiveStore } from "@/lib/live/liveStore";
-import { kindMeta, toolMeta as meta } from "@/lib/live/toolMeta";
+import { toolMeta as meta } from "@/lib/live/toolMeta";
 import { cn } from "@/lib/cn";
 
-import { formatDuration, segmentTurn, summarizeWork, type ToolPart } from "@/lib/live/timeline";
+import { CommandRow, CopyButton } from "./ActivityControls";
 import { useMotionTokens } from "@/lib/motion";
-import { Disclosure, Button, SidePanelHeader, sidePanel, Swap, Tooltip } from "@/components/ui";
+import { Disclosure, Button, SidePanelHeader, sidePanel, Tooltip } from "@/components/ui";
 import { ToolGlyph } from "./ToolGlyph";
 import { ToolCallCard } from "./ToolCallCard";
 import { Composer, type ComposerHandle } from "./Composer";
@@ -58,7 +58,10 @@ export function TranscriptPanel({ open, chatId, onClose, onSendAside, onNotForYo
     const el = scroller.current, body = feed.current;
     if (!mounted || !el || !body) return;
     el.scrollTop = el.scrollHeight;
-    const ro = new ResizeObserver(() => { if (pinned.current) el.scrollTop = el.scrollHeight; });
+    const ro = new ResizeObserver(() => {
+      if (pinned.current) el.scrollTop = el.scrollHeight;
+      else setAway(el.scrollHeight - el.scrollTop - el.clientHeight >= 48);
+    });
     ro.observe(body);
     ro.observe(el);
     return () => ro.disconnect();
@@ -90,14 +93,21 @@ export function TranscriptPanel({ open, chatId, onClose, onSendAside, onNotForYo
         <div ref={scroller} onScroll={onScroll} className="openlive-scroll h-full overflow-y-auto [overflow-anchor:none]">
           {/* From the top while it is short, as a chat reads; once it overflows,
               the pin above keeps it at the latest. */}
-          <div ref={feed} className="flex flex-col gap-turn px-5 pb-4 pt-1">
+          <div ref={feed} onClickCapture={event => {
+            // Stop following before the disclosure changes the feed height.
+            if ((event.target as Element).closest('button[aria-expanded="false"]')) {
+              pinned.current = false;
+              event.currentTarget.parentElement?.scrollTo({ top: scroller.current?.scrollTop, behavior: "instant" });
+            }
+          }} className="flex flex-col gap-turn px-5 pb-4 pt-1">
             {empty && <p className="text-label text-muted-foreground">Your conversation will appear here. Talk, or type below.</p>}
             {msgs.map((m, i) => (
               <Message key={m.id} msg={m} fresh={i >= firstCount} streaming={m.role === "assistant" && !m.done && i === msgs.length - 1} onSendAside={onSendAside} onNotForYou={onNotForYou} />
             ))}
             {userPartial && userCaption && (
-              <div className="flex justify-end">
+              <div className="flex flex-col items-end">
                 <div className="max-w-[85%] rounded-xl rounded-br-md bg-accent-soft px-3 py-1.5 text-body italic text-muted-strong">{userCaption}</div>
+                <CopyButton text={userCaption} />
               </div>
             )}
             <AnimatePresence initial={false}>
@@ -137,6 +147,7 @@ function QueuedBubble({ id, text, images }: { id: string; text: string; images: 
         {images > 0 && <span className="mr-1 inline-flex items-center gap-1 text-faint"><ImageIcon className="size-3.5" />{images}</span>}{text}
       </div>
       <span className="flex items-center gap-2 text-micro text-faint">
+        <CopyButton text={text} />
         Sends when the reply ends
         {interrupt && <button type="button" onClick={interrupt} className="hit underline-offset-2 hover:text-foreground hover:underline">Send now</button>}
         <button type="button" onClick={drop} className="hit underline-offset-2 hover:text-foreground hover:underline">Remove</button>
@@ -198,20 +209,6 @@ function exportTranscript(msgs: ChatMsg[]) {
   URL.revokeObjectURL(a.href);
 }
 
-/** One-tap copy; the icon turns into a check for a beat. */
-function CopyButton({ text, label, className }: { text: string; label: string; className?: string }) {
-  const [ok, setOk] = useState(false);
-  return (
-    <Tooltip label={label} className={className}>
-      <button aria-label={ok ? "Copied" : label}
-        onClick={() => { navigator.clipboard.writeText(text).then(() => { setOk(true); setTimeout(() => setOk(false), 1200); }).catch(() => {}); }}
-        className="grid size-7 place-items-center rounded-md text-faint transition hover:bg-foreground/10 hover:text-foreground">
-        <Swap id={ok ? "ok" : "copy"}>{ok ? <Check className="size-3.5 text-success" /> : <Copy className="size-3.5" />}</Swap>
-      </button>
-    </Tooltip>
-  );
-}
-
 // Agent replies are markdown — render them as such (code blocks with a copy
 // button, inline code, lists, links, tables via GFM). react-markdown builds
 // React elements, so model-authored text can't inject HTML. Memoized: markdown
@@ -230,9 +227,8 @@ const MarkdownText = memo(function MarkdownText({ text, muted }: { text: string;
             }
             return (
               <span className="group/code relative my-1.5 block overflow-hidden rounded-lg bg-surface shadow-xs">
-                <CopyButton text={body.replace(/\n$/, "")} label="Copy code"
-                  className="absolute right-1.5 top-1.5 rounded-md opacity-0 surface-float transition group-hover/code:opacity-100 has-focus-visible:opacity-100" />
                 <code className="openlive-scroll block whitespace-pre-wrap [overflow-wrap:anywhere] p-2.5 font-mono text-label leading-relaxed">{body}</code>
+                <CopyButton text={body.replace(/\n$/, "")} label="Copy code" />
               </span>
             );
           },
@@ -255,6 +251,7 @@ const Message = memo(function Message({ msg, fresh, streaming, onSendAside, onNo
     return (
       <div className={cn("flex flex-col items-end gap-0.5", rise)}>
         <div className="ol-selectable max-w-[85%] rounded-xl rounded-br-md border border-dashed border-border px-3 py-1.5 text-body text-faint">{msg.text}</div>
+        <CopyButton text={msg.text} />
         <span className="text-micro text-faint">
           Taken as side talk, not sent{onSendAside && <> · <button onClick={() => onSendAside(msg.id)} className="hit underline underline-offset-2 hover:text-foreground">Send it</button></>}
         </span>
@@ -272,6 +269,7 @@ const Message = memo(function Message({ msg, fresh, streaming, onSendAside, onNo
           </div>
         )}
         <div className={cn("ol-selectable max-w-[85%] whitespace-pre-wrap break-words rounded-xl rounded-br-md px-3 py-1.5 text-body", other ? "bg-foreground/10 text-foreground" : "bg-accent-soft text-foreground")}>{msg.text}</div>
+        <CopyButton text={msg.text} />
         {msg.typed && <span className="flex items-center gap-1 text-micro text-faint"><Keyboard aria-hidden className="size-3" />Typed</span>}
         {/* Only a turn with a logged judgment: the mark is a training label. */}
         {msg.judged && onNotForYou && (msg.notForYou
@@ -283,98 +281,38 @@ const Message = memo(function Message({ msg, fresh, streaming, onSendAside, onNo
     );
   }
 
-  const segs = segmentTurn(msg.parts, msg.endedAt);
-  const fullText = segs.filter((s) => s.kind === "text").map((s) => (s as { text: string }).text).join("\n").trim();
-
   return (
-    // ol-cv: off-screen messages skip layout/paint — the panel stays smooth on
-    // long transcripts without a virtualization library.
-    <div className={cn("ol-cv group/msg flex flex-col gap-beat", rise)}>
-      {streaming && segs.length === 0 && <span className="arc-shimmer text-body font-medium">Thinking…</span>}
-      {segs.map((seg, i) => {
-        const live = streaming && i === segs.length - 1;
-        if (seg.kind === "work") return <WorkBlock key={i} parts={seg.parts} active={live} startedAt={seg.startedAt} endedAt={seg.endedAt} />;
-        if (seg.kind === "step") return seg.part.kind === "tool" ? <ToolRow key={i} part={seg.part} /> : <ToolCallCard key={seg.part.call.id} call={seg.part.call} standalone />;
-        // The trailing segment updates every frame while the voice reveals it —
-        // render it as plain text (spoken prose has no markdown by design) and
-        // flip to markdown once the segment closes or the turn finishes.
-        return live
-          ? <div key={i} className="min-w-0 whitespace-pre-wrap text-body text-foreground">{seg.text}</div>
-          : <MarkdownText key={i} text={seg.text} />;
+    <div className={cn("ol-cv flex min-w-0 flex-col gap-beat", rise)}>
+      {streaming && !msg.parts.length && <span className="arc-shimmer text-body font-medium">Thinking…</span>}
+      {msg.parts.map((part, i) => {
+        const live = streaming && i === msg.parts.length - 1;
+        if (part.kind === "reasoning") return <ReasoningRow key={i} text={part.text} live={live} />;
+        if (part.kind === "tool") return <ToolRow key={i} part={part} />;
+        if (part.kind === "acp_tool") return <ToolCallCard key={part.call.id} call={part.call} standalone />;
+        return (
+          <div key={i} className="min-w-0">
+            {live ? <div className="whitespace-pre-wrap text-body text-foreground">{part.text}</div>
+              : <MarkdownText text={part.text} />}
+            <CopyButton text={part.text} />
+          </div>
+        );
       })}
-      {!streaming && fullText && (
-        <CopyButton text={fullText} label="Copy message" className="-mt-1 self-start opacity-0 transition group-hover/msg:opacity-100 has-focus-visible:opacity-100" />
-      )}
     </div>
   );
 });
 
-// A run of reasoning + tool calls: the message's quiet work. Open while it runs
-// (and while an ask inside it waits), then folded to one line that says what it
-// did and how long it took; the steps hang off a thin rail when opened.
-const WorkBlock = memo(function WorkBlock({ parts, active, startedAt, endedAt }: { parts: Part[]; active: boolean; startedAt?: number; endedAt?: number }) {
-  const [open, setOpen] = useState(false);
-  const wasActive = useRef(active);
-  useEffect(() => { if (wasActive.current && !active) setOpen(false); wasActive.current = active; }, [active]);
-  // A pending permission targeting one of these calls must stay visible even
-  // after the block auto-collapses — force it open while the ask is live.
-  const permTool = useLiveStore((s) => s.permission?.toolCallId);
-  const hasPendingAsk = !!permTool && parts.some((p) => p.kind === "acp_tool" && p.call.id === permTool);
-  const expanded = open || active || hasPendingAsk;
-
-  const tools = parts.filter((p): p is ToolPart => p.kind === "tool" || p.kind === "acp_tool");
-  const failed = tools.filter((t) => (t.kind === "tool" ? t.detail === "error" : t.call.status === "failed")).length;
-  const running = tools.find((t) => (t.kind === "tool" ? !t.done : t.call.status === "pending" || t.call.status === "in_progress"));
-  const runningLabel = running?.kind === "tool" ? `${meta(running.tool).active}…`
-    : running?.kind === "acp_tool" ? `${kindMeta(running.call.kind).active} ${running.call.title}…` : "Thinking…";
-  const hasReasoning = parts.some((p) => p.kind === "reasoning");
-  const summary = summarizeWork(tools);
-  const took = startedAt && endedAt ? formatDuration(endedAt - startedAt) : null;
-
-  return (
-    <div className="animate-fade-in flex flex-col">
-      <button type="button" onClick={() => setOpen((v) => !v)} aria-expanded={expanded}
-        className="flex min-h-7 w-full min-w-0 items-center gap-1.5 text-left text-label text-muted-foreground transition hover:text-foreground">
-        <ChevronRight aria-hidden className={cn("size-3.5 shrink-0 transition-transform duration-base ease-standard motion-reduce:transition-none", expanded && "rotate-90")} />
-        {active ? (
-          <span className="arc-shimmer min-w-0 whitespace-pre-wrap [overflow-wrap:anywhere] font-medium">{runningLabel}</span>
-        ) : (
-          <span className="min-w-0 [overflow-wrap:anywhere]">
-            {summary.label}
-            {summary.multiKind && <span className="text-faint"> · {tools.length} steps</span>}
-            {hasReasoning && <span className="text-faint"> · reasoned</span>}
-            {took && <span className="text-faint"> · {took}</span>}
-          </span>
-        )}
-        {!active && failed > 0 && <span className="flex shrink-0 items-center gap-1 text-destructive"><AlertCircle className="size-3" />{failed} failed</span>}
-      </button>
-      <Disclosure open={expanded}>
-        <div className="ml-1.5 flex min-w-0 flex-col gap-1 border-l border-border py-1 pl-3.5">
-          {parts.map((p, i) =>
-            p.kind === "reasoning" ? <ReasoningRow key={i} text={p.text} live={active && i === parts.length - 1} />
-              : p.kind === "tool" ? <ToolRow key={i} part={p} />
-              : p.kind === "acp_tool" ? <ToolCallCard key={p.call.id} call={p.call} /> : null,
-          )}
-        </div>
-      </Disclosure>
-    </div>
-  );
-});
-
-/** The model's reasoning, muted and folded: open while it streams, one tap after. */
 function ReasoningRow({ text, live }: { text: string; live: boolean }) {
-  const [open, setOpen] = useState<boolean | null>(null);
-  const expanded = open ?? live;
+  const [expanded, setOpen] = useState(false);
   return (
     <div className="flex flex-col">
       <button type="button" onClick={() => setOpen(!expanded)} aria-expanded={expanded}
         className="flex min-h-7 items-center gap-2 text-left text-label text-faint transition hover:text-foreground">
         <Brain aria-hidden className="size-3.5 shrink-0" />
-        <span className={cn(live && "arc-shimmer")}>{live ? "Reasoning…" : "Reasoning"}</span>
+        <span className={cn(live && "arc-shimmer activity-sweep")}>{live ? "Reasoning…" : "Reasoning"}</span>
         <ChevronRight aria-hidden className={cn("size-3 shrink-0 transition-transform motion-reduce:transition-none", expanded && "rotate-90")} />
       </button>
       <Disclosure open={expanded}>
-        <div className="min-w-0 pb-1 pl-5.5"><MarkdownText text={text} muted /></div>
+        <div className="min-w-0 pb-1 pl-5.5"><MarkdownText text={text} muted /><CopyButton text={text} label="Copy reasoning" /></div>
       </Disclosure>
     </div>
   );
@@ -384,6 +322,10 @@ function ReasoningRow({ text, live }: { text: string; live: boolean }) {
 function ToolRow({ part }: { part: Extract<Part, { kind: "tool" }> }) {
   const m = meta(part.tool);
   const failed = part.done && part.detail === "error";
+  if (part.tool === "shell" || part.tool === "execute") {
+    return <CommandRow command={part.summary || part.tool} running={!part.done}
+      status={failed && <span className="text-destructive">failed</span>} />;
+  }
   return (
     <div className="animate-fade-in flex min-h-7 w-full min-w-0 flex-wrap items-center gap-x-2 gap-y-1 py-1 text-left text-label text-muted-foreground">
       {!part.done ? <Loader2 aria-hidden className="size-3.5 shrink-0 animate-spin text-accent" />
@@ -392,6 +334,7 @@ function ToolRow({ part }: { part: Extract<Part, { kind: "tool" }> }) {
       <span className={cn("shrink-0", failed && "text-destructive")}>{part.done ? m.label : `${m.active}…`}</span>
       {failed && <span className="shrink-0 text-micro text-destructive">failed</span>}
       {part.summary && <span className="min-w-0 flex-[1_1_12rem] whitespace-pre-wrap font-mono text-caption text-faint [overflow-wrap:anywhere]">{part.summary}</span>}
+      {part.summary && <CopyButton text={part.summary} label="Copy tool details" className="basis-full" />}
     </div>
   );
 }

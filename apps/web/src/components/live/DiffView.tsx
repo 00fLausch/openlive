@@ -5,6 +5,7 @@ import { diffLines } from "diff";
 import { isDesktop } from "@/lib/platform";
 import { cn } from "@/lib/cn";
 import { Tooltip } from "@/components/ui";
+import { CopyButton } from "./ActivityControls";
 import { openLocation } from "./ToolCallCard";
 
 // Plain colored unified diff (green/red line backgrounds — no syntax
@@ -67,6 +68,7 @@ export const DiffView = memo(function DiffView({ path, oldText, newText, clipped
           </div>
         ))}
       </pre>
+      <CopyButton text={visible.map(r => r.sign + r.text).join("\n")} label="Copy visible diff" />
       {(hidden > 0 || clipped) && (
         <button onClick={() => setShowAll((v) => !v)}
           className="w-full border-t border-border/60 px-2.5 py-1 text-left text-caption text-link-foreground transition hover:bg-foreground/5">

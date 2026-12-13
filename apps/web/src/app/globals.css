@@ -748,6 +748,13 @@ details > :not(summary) { transition: opacity var(--dur-fast) var(--ease-out-qua
   color: transparent;
   animation: arc-sweep 2.4s linear infinite;
 }
+.arc-shimmer.activity-sweep {
+  background-image: linear-gradient(100deg, var(--color-muted-foreground) 25%, #f0445055 38%, #ff505d 50%, #ff9298 53%, var(--color-muted-foreground) 65%);
+  animation-duration: 1.8s;
+}
+@media (prefers-reduced-motion: reduce) {
+  .arc-shimmer.activity-sweep { animation: none; background: none; color: var(--color-destructive); }
+}
 /* The same sweep in Dictate's chartreuse, toned toward the text colour so it reads in both themes. */
 .dictate-shimmer {
   background: linear-gradient(

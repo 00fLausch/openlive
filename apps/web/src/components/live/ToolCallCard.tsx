@@ -11,6 +11,7 @@ import { toast } from "@/lib/toast";
 import { cn } from "@/lib/cn";
 import { Disclosure, Button, Tooltip } from "@/components/ui";
 import { DiffView } from "./DiffView";
+import { CommandRow, CopyButton } from "./ActivityControls";
 import { TerminalView } from "./TerminalView";
 import { AskLine } from "./AskLine";
 
@@ -40,6 +41,31 @@ export const ToolCallCard = memo(function ToolCallCard({ call, standalone }: { c
   // A generic working directory adds no information beside a command.
   const loc = call.locations.find(({ path }) => basename(path).toLowerCase() !== "workspace");
 
+  const details = (
+    <>
+          {content.map((c, i) =>
+            c.type === "text" ? (
+              <div key={i}><p className="whitespace-pre-wrap [overflow-wrap:anywhere] text-label text-muted-foreground">{c.text}</p><CopyButton text={c.text} label="Copy output" /></div>
+            ) : c.type === "diff" ? (
+              <DiffView key={i} path={c.path} oldText={c.oldText} newText={c.newText} clipped={c.clipped} />
+            ) : (
+              <TerminalView key={i} terminalId={c.terminalId} snapshotOutput={c.output} snapshotExit={c.exitCode} />
+            ),
+          )}
+          {call.rawInputJson && <RawDisclosure label="Raw input" json={call.rawInputJson} />}
+    </>
+  );
+  if (call.kind === "execute" || content.some(c => c.type === "terminal")) {
+    return (
+      <div className="min-w-0">
+        <CommandRow command={call.title} running={running} status={<StatusLabel status={call.status} />}>
+          {details}
+        </CommandRow>
+        {permission && <PermissionCard question={permission.question} options={permission.options} command={call.title} Icon={Icon} />}
+      </div>
+    );
+  }
+
   return (
     <div className="flex min-w-0 flex-col">
       <button type="button" onClick={() => hasBody && setOpen(!expanded)} aria-expanded={hasBody ? expanded : undefined}
@@ -63,18 +89,10 @@ export const ToolCallCard = memo(function ToolCallCard({ call, standalone }: { c
         {hasBody && <ChevronRight aria-hidden className={cn("ml-auto size-3.5 shrink-0 transition-transform motion-reduce:transition-none", expanded && "rotate-90")} />}
       </button>
 
+      <CopyButton text={call.title} label="Copy tool title" />
       <Disclosure open={expanded}>
         <div className="flex flex-col gap-1.5 pb-1.5 pl-5.5 pt-0.5">
-          {content.map((c, i) =>
-            c.type === "text" ? (
-              <p key={i} className="whitespace-pre-wrap [overflow-wrap:anywhere] text-label text-muted-foreground">{c.text}</p>
-            ) : c.type === "diff" ? (
-              <DiffView key={i} path={c.path} oldText={c.oldText} newText={c.newText} clipped={c.clipped} />
-            ) : (
-              <TerminalView key={i} terminalId={c.terminalId} snapshotOutput={c.output} snapshotExit={c.exitCode} />
-            ),
-          )}
-          {call.rawInputJson && <RawDisclosure label="Raw input" json={call.rawInputJson} />}
+          {details}
         </div>
       </Disclosure>
 
@@ -140,6 +158,7 @@ function RawDisclosure({ label, json }: { label: string; json: string }) {
       </button>
       <Disclosure open={show}>
         <pre className="openlive-scroll mt-1 max-h-48 overflow-auto whitespace-pre-wrap [overflow-wrap:anywhere] rounded-lg bg-surface p-2 font-mono text-caption leading-relaxed text-muted-foreground">{pretty()}</pre>
+        <CopyButton text={pretty()} label="Copy input" />
       </Disclosure>
     </div>
   );

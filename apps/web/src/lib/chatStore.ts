@@ -160,7 +160,7 @@ export const chatStore = {
   },
   // Seed the transcript from saved messages (resuming a conversation), preserving
   // the order text and tools appeared in.
-  preload(chatId: string, messages: Array<{ id: string; role: string; content: Array<{ type: string; text?: string; wordsAt?: number[]; speaker?: string; typed?: boolean; tool?: string; call?: ToolCallState }> }>) {
+  preload(chatId: string, messages: Array<{ id: string; role: string; content: Array<{ type: string; text?: string; wordsAt?: number[]; speaker?: string; typed?: boolean; tool?: string; summary?: string; detail?: string; call?: ToolCallState }> }>) {
     const msgs: ChatMsg[] = [];
     for (const m of messages) {
       if (m.role !== "user" && m.role !== "assistant") continue;
@@ -176,8 +176,10 @@ export const chatStore = {
           const last = parts[parts.length - 1];
           if (last?.kind === "text") last.text += b.text;
           else parts.push({ kind: "text", text: b.text });
+        } else if (b.type === "reasoning" && b.text?.trim()) {
+          parts.push({ kind: "reasoning", text: b.text });
         } else if (b.type === "tool") {
-          parts.push({ kind: "tool", tool: b.tool ?? "", done: true });
+          parts.push({ kind: "tool", tool: b.tool ?? "", summary: b.summary, detail: b.detail, done: true });
         } else if (b.type === "acp_tool" && b.call) {
           parts.push({ kind: "acp_tool", call: b.call });
         }
@@ -189,7 +191,7 @@ export const chatStore = {
   // Like preload, but ONLY if the transcript is still empty. Used by a session/load
   // reload_history refetch: the empty-check + replace is synchronous, so it can't
   // clobber a live turn the user started while the async refetch was in flight.
-  preloadIfEmpty(chatId: string, messages: Array<{ id: string; role: string; content: Array<{ type: string; text?: string; tool?: string; call?: ToolCallState }> }>) {
+  preloadIfEmpty(chatId: string, messages: Array<{ id: string; role: string; content: Array<{ type: string; text?: string; tool?: string; summary?: string; detail?: string; call?: ToolCallState }> }>) {
     if ((useChatState.getState().byChat[chatId] ?? []).length > 0) return;
     this.preload(chatId, messages);
   },
