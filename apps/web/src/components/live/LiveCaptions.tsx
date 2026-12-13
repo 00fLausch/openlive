@@ -11,7 +11,9 @@ const segmenter = new Intl.Segmenter("de", { granularity: "grapheme" });
 
 /** Each slot owns its exit. A new line waits only for that slot, never for the
  * other two, even across a sentence boundary or an updated speech clock. */
-function CaptionLine({ line }: { line: Line | null }) {
+function CaptionLine({ line, compact }: { line: Line | null; compact: boolean }) {
+  const duration = compact ? 3.65 : 3.15;
+  const times = compact ? [0, 0.045, 0.58, 1] : [0, 0.165 / duration, 1.85 / duration, 1];
   const reduce = useReducedMotion();
   const el = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
@@ -36,9 +38,9 @@ function CaptionLine({ line }: { line: Line | null }) {
             if (word > line.heard) return <span key={index} className="invisible">{char}</span>;
             return <motion.span key={index} variants={{
               hidden: { opacity: 0 },
-              spoken: reduce ? { opacity: [1, 0], transition: { delay: 3.65, duration: 0 } } : {
+              spoken: reduce ? { opacity: [1, 0], transition: { delay: duration, duration: 0 } } : {
                 opacity: [0, 1, 1, 0],
-                transition: { delay, duration: 3.65, times: [0, 0.045, 0.58, 1], ease: "easeOut" },
+                transition: { delay, duration, times, ease: "easeOut" },
               },
               leave: { opacity: 0, transition: { duration: reduce ? 0 : 0.16, delay: reduce ? 0 : index * 0.004 } },
             }}>{char}</motion.span>;
@@ -49,7 +51,7 @@ function CaptionLine({ line }: { line: Line | null }) {
   );
 }
 
-function AgentLines() {
+function AgentLines({ compact }: { compact: boolean }) {
   const text = useLiveStore(s => s.agentCaption);
   const started = useLiveStore(s => s.agentCaptionStart);
   const times = useLiveStore(s => s.agentCaptionAt);
@@ -117,7 +119,7 @@ function AgentLines() {
     <div ref={measure} className="invisible absolute inset-x-0 top-0 flex flex-wrap justify-center" aria-hidden>
       {words.map((word, i) => <span className="shrink-0 whitespace-pre" key={i}>{word}{/\s/u.test(text.slice(units[i]![1], units[i + 1]?.[0])) ? " " : ""}</span>)}
     </div>
-    <div aria-hidden className="h-full">{lines.map((line, i) => <CaptionLine key={i} line={line} />)}</div>
+    <div aria-hidden className="h-full">{lines.map((line, i) => <CaptionLine key={i} line={line} compact={compact} />)}</div>
     <span className="sr-only" aria-live="polite">{text}</span>
   </>;
 }
@@ -157,7 +159,7 @@ export function Caption({ compact = false }: { compact?: boolean }) {
     <div style={{ fontFamily: "var(--font-live-caption), sans-serif" }}
       className={cn("relative w-full overflow-hidden font-medium tracking-normal text-foreground",
         compact ? "h-[5.25rem] text-[1.32rem] leading-7" : "h-[6.75rem] text-[1.75rem] leading-9")}>
-      <AgentLines />
+      <AgentLines compact={compact} />
     </div>
     <ToolNotice />
   </div>;
