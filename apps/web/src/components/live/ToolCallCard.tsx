@@ -56,9 +56,26 @@ export const ToolCallCard = memo(function ToolCallCard({ call, standalone }: { c
     </>
   );
   if (call.kind === "execute" || content.some(c => c.type === "terminal")) {
+    // Read the latest streamed output at click time, including reopened snapshots.
+    const copyAll = () => {
+      const blocks = [call.title];
+      const terminals = useLiveStore.getState().terminals;
+      for (const item of content) {
+        if (item.type === "text") blocks.push(item.text);
+        else if (item.type === "diff") blocks.push(item.path, item.oldText ?? "", item.newText);
+        else {
+          const live = terminals[item.terminalId];
+          blocks.push(live?.output || item.output || "");
+          const exit = live?.exitCode !== undefined ? live.exitCode : item.exitCode;
+          if (exit != null) blocks.push("exited with code " + exit);
+        }
+      }
+      if (call.rawInputJson) blocks.push(call.rawInputJson);
+      return blocks.filter(Boolean).join("\n\n");
+    };
     return (
       <div className="min-w-0">
-        <CommandRow command={call.title} running={running} status={<StatusLabel status={call.status} />}>
+        <CommandRow command={call.title} copyAll={copyAll} running={running} status={<StatusLabel status={call.status} />}>
           {details}
         </CommandRow>
         {permission && <PermissionCard question={permission.question} options={permission.options} command={call.title} Icon={Icon} />}

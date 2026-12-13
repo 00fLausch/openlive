@@ -12,7 +12,7 @@ import { useLiveStore } from "@/lib/live/liveStore";
 import { toolMeta as meta } from "@/lib/live/toolMeta";
 import { cn } from "@/lib/cn";
 
-import { CommandRow, CopyButton } from "./ActivityControls";
+import { CommandRow, CopyButton, SweepLabel } from "./ActivityControls";
 import { useMotionTokens } from "@/lib/motion";
 import { Disclosure, Button, SidePanelHeader, sidePanel, Tooltip } from "@/components/ui";
 import { ToolGlyph } from "./ToolGlyph";
@@ -283,7 +283,7 @@ const Message = memo(function Message({ msg, fresh, streaming, onSendAside, onNo
 
   return (
     <div className={cn("ol-cv flex min-w-0 flex-col gap-beat", rise)}>
-      {streaming && !msg.parts.length && <span className="arc-shimmer text-body font-medium">Thinking…</span>}
+      <SweepLabel text="Thinking…" active={streaming && !msg.parts.length} tone="thinking" transient />
       {msg.parts.map((part, i) => {
         const live = streaming && i === msg.parts.length - 1;
         if (part.kind === "reasoning") return <ReasoningRow key={i} text={part.text} live={live} />;
@@ -308,7 +308,7 @@ function ReasoningRow({ text, live }: { text: string; live: boolean }) {
       <button type="button" onClick={() => setOpen(!expanded)} aria-expanded={expanded}
         className="flex min-h-7 items-center gap-2 text-left text-label text-faint transition hover:text-foreground">
         <Brain aria-hidden className="size-3.5 shrink-0" />
-        <span className={cn(live && "arc-shimmer activity-sweep")}>{live ? "Reasoning…" : "Reasoning"}</span>
+        <SweepLabel text="Reasoning" active={live} tone="reasoning" />
         <ChevronRight aria-hidden className={cn("size-3 shrink-0 transition-transform motion-reduce:transition-none", expanded && "rotate-90")} />
       </button>
       <Disclosure open={expanded}>
@@ -334,7 +334,7 @@ function ToolRow({ part }: { part: Extract<Part, { kind: "tool" }> }) {
       <span className={cn("shrink-0", failed && "text-destructive")}>{part.done ? m.label : `${m.active}…`}</span>
       {failed && <span className="shrink-0 text-micro text-destructive">failed</span>}
       {part.summary && <span className="min-w-0 flex-[1_1_12rem] whitespace-pre-wrap font-mono text-caption text-faint [overflow-wrap:anywhere]">{part.summary}</span>}
-      {part.summary && <CopyButton text={part.summary} label="Copy tool details" className="basis-full" />}
+      {part.summary && <CopyButton text={part.summary} label="Copy tool details" className="self-center" />}
     </div>
   );
 }
