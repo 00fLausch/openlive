@@ -752,15 +752,13 @@ details > :not(summary) { transition: opacity var(--dur-fast) var(--ease-out-qua
 .wave-thinking { --wave: var(--color-accent); }
 .wave-reasoning { --wave: #29ce85; }
 .wave-terminal { --wave: #ff5265; }
-/* A narrow white tip, a colored wake and a dark trough on either side.
-   The 159% track leaves 130ms at each end of the 440ms crossing. */
+/* Fade the ink on both sides of the crest, letting the real surface show through. */
 .activity-wave {
   --ink: var(--color-muted-foreground);
-  --shade: color-mix(in srgb, var(--ink) 28%, var(--color-background));
+  --crest: color-mix(in srgb, var(--wave) 88%, white);
   background-image: linear-gradient(90deg,
-    var(--ink) 30%, var(--shade) 34%, var(--shade) 37%,
-    var(--wave) 42%, color-mix(in srgb, var(--wave) 72%, white) 46%,
-    white 48.5%, white 50.5%, var(--wave) 54%, var(--shade) 59%, var(--shade) 63%, var(--ink) 68%);
+    var(--ink) 31%, transparent 37%, var(--wave) 48%,
+    var(--crest) 51%, transparent 63%, var(--ink) 69%);
   background-size: 159% 100%;
   background-clip: text;
   -webkit-background-clip: text;

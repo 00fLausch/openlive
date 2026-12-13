@@ -29,6 +29,7 @@ interface LiveState {
   userCaption: string;
   sentSpeech?: { text: string; at: number };
   userPartial: boolean; // true while the user caption is still interim (greyed)
+  revealingMessageId?: string; // Audio may still reveal words after the server sends done.
   agentCaption: string;
   agentCaptionAt: number[]; // each caption word's onset (ms after agentCaptionStart): paces the word-by-word caption reveal
   agentCaptionStart: number; // performance.now() when the current agent chunk began voicing

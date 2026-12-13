@@ -45,7 +45,7 @@ export const ToolCallCard = memo(function ToolCallCard({ call, standalone }: { c
     <>
           {content.map((c, i) =>
             c.type === "text" ? (
-              <div key={i} className="text-muted-foreground"><p className="whitespace-pre-wrap [overflow-wrap:anywhere] text-label text-muted-foreground">{c.text}</p><CopyButton text={c.text} label="Copy output" /></div>
+              <div data-copy-block key={i} className="text-muted-foreground"><p className="whitespace-pre-wrap [overflow-wrap:anywhere] text-label text-muted-foreground">{c.text}</p><CopyButton text={c.text} label="Copy output" /></div>
             ) : c.type === "diff" ? (
               <DiffView key={i} path={c.path} oldText={c.oldText} newText={c.newText} clipped={c.clipped} />
             ) : (
@@ -85,6 +85,7 @@ export const ToolCallCard = memo(function ToolCallCard({ call, standalone }: { c
 
   return (
     <div className="flex min-w-0 flex-col">
+      <div data-copy-block>
       <button type="button" onClick={() => hasBody && setOpen(!expanded)} aria-expanded={hasBody ? expanded : undefined}
         className={cn("flex min-h-7 w-full min-w-0 items-center gap-2 text-left text-label text-muted-foreground", hasBody ? "transition hover:text-foreground" : "cursor-default")}>
         <StatusIcon status={call.status} waiting={!!permission} Icon={Icon} />
@@ -107,6 +108,7 @@ export const ToolCallCard = memo(function ToolCallCard({ call, standalone }: { c
       </button>
 
       <CopyButton text={call.title} label="Copy tool title" className="text-muted-foreground" />
+      </div>
       <Disclosure open={expanded}>
         <div className="flex flex-col gap-1.5 pb-1.5 pl-5.5 pt-0.5">
           {details}
@@ -174,8 +176,10 @@ function RawDisclosure({ label, json }: { label: string; json: string }) {
         <ChevronRight className={cn("size-3 transition", show && "rotate-90")} />{label}
       </button>
       <Disclosure open={show}>
+        <div data-copy-block>
         <pre className="openlive-scroll mt-1 max-h-48 overflow-auto whitespace-pre-wrap [overflow-wrap:anywhere] rounded-lg bg-surface p-2 font-mono text-caption leading-relaxed text-muted-foreground">{pretty()}</pre>
         <CopyButton text={pretty()} label="Copy input" className="text-muted-foreground" />
+        </div>
       </Disclosure>
     </div>
   );

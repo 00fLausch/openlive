@@ -224,7 +224,7 @@ const MarkdownText = memo(function MarkdownText({ text, muted }: { text: string;
               return <code className="rounded-sm bg-foreground/8 px-1 py-0.5 font-mono text-label">{body}</code>;
             }
             return (
-              <span className="group/code relative my-1.5 block overflow-hidden rounded-lg bg-surface shadow-xs">
+              <span data-copy-block className="group/code relative my-1.5 block overflow-hidden rounded-lg bg-surface shadow-xs">
                 <code className="openlive-scroll block whitespace-pre-wrap [overflow-wrap:anywhere] p-2.5 font-mono text-label leading-relaxed">{body}</code>
                 <CopyButton text={body.replace(/\n$/, "")} label="Copy code" />
               </span>
@@ -244,6 +244,7 @@ const MarkdownText = memo(function MarkdownText({ text, muted }: { text: string;
 // Memoized: during the word-by-word voice reveal only ONE message object changes
 // per frame (chatStore preserves identities), so the rest skip re-render.
 const Message = memo(function Message({ msg, fresh, streaming, onSendAside, onNotForYou }: { msg: ChatMsg; fresh: boolean; streaming: boolean; onSendAside?: (id: string) => void; onNotForYou?: (id: string) => void }) {
+  const revealing = useLiveStore(s => s.revealingMessageId === msg.id);
   const rise = fresh && "animate-fade-up";
   if (msg.aside) {
     return (
@@ -285,11 +286,12 @@ const Message = memo(function Message({ msg, fresh, streaming, onSendAside, onNo
         if (part.kind === "reasoning") return <ReasoningRow key={i} text={part.text} live={live} />;
         if (part.kind === "tool") return <ToolRow key={i} part={part} />;
         if (part.kind === "acp_tool") return <ToolCallCard key={part.call.id} call={part.call} standalone />;
+        const writing = live || (revealing && i === msg.parts.length - 1);
         return (
-          <div key={i} className="min-w-0 w-fit max-w-full text-foreground">
-            {live ? <div className="whitespace-pre-wrap text-body text-foreground">{part.text}</div>
+          <div data-copy-block key={i} className="min-w-0 w-fit max-w-full text-foreground">
+            {writing ? <div className="whitespace-pre-wrap text-body text-foreground">{part.text}</div>
               : <MarkdownText text={part.text} />}
-            <CopyButton text={part.text} />
+            {!writing && <CopyButton text={part.text} />}
           </div>
         );
       })}
@@ -308,7 +310,7 @@ function ReasoningRow({ text, live }: { text: string; live: boolean }) {
         <ChevronRight aria-hidden className={cn("size-3 shrink-0 transition-transform motion-reduce:transition-none", expanded && "rotate-90")} />
       </button>
       <Disclosure open={expanded}>
-        <div className="min-w-0 w-fit max-w-full pb-1 pl-5 text-muted-foreground"><MarkdownText text={text} muted /><CopyButton text={text} label="Copy reasoning" /></div>
+        <div data-copy-block className="min-w-0 w-fit max-w-full pb-1 pl-5 text-muted-foreground">{live ? <div className="whitespace-pre-wrap text-label">{text}</div> : <><MarkdownText text={text} muted /><CopyButton text={text} label="Copy reasoning" /></>}</div>
       </Disclosure>
     </div>
   );
@@ -323,7 +325,7 @@ function ToolRow({ part }: { part: Extract<Part, { kind: "tool" }> }) {
       status={failed && <span className="text-destructive">failed</span>} />;
   }
   return (
-    <div className="animate-fade-in flex min-h-7 w-full min-w-0 flex-wrap items-center gap-x-2 gap-y-1 py-1 text-left text-label text-muted-foreground">
+    <div data-copy-block className="animate-fade-in flex min-h-7 w-full min-w-0 flex-wrap items-center gap-x-2 gap-y-1 py-1 text-left text-label text-muted-foreground">
       {!part.done ? <Loader2 aria-hidden className="size-3.5 shrink-0 animate-spin text-accent" />
         : failed ? <AlertCircle aria-hidden className="size-3.5 shrink-0 text-destructive" />
         : <ToolGlyph tool={part.tool} />}

@@ -46,7 +46,7 @@ export const DiffView = memo(function DiffView({ path, oldText, newText, clipped
   const removed = all.filter((r) => r.sign === "-").length;
 
   return (
-    <div className="overflow-hidden rounded-lg border border-border bg-card shadow-card">
+    <div data-copy-block className="overflow-hidden rounded-lg border border-border bg-card shadow-card">
       <Tooltip label={`${path}, ${isDesktop ? "click to reveal" : "click to copy"}`} className="flex w-full">
         <button onClick={() => openLocation(path)}
           className="flex w-full min-w-0 items-center gap-2 border-b border-border px-2.5 py-1.5 text-left font-mono text-caption text-muted-foreground transition hover:text-foreground">

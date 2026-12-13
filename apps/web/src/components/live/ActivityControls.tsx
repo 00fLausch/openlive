@@ -1,11 +1,11 @@
 "use client";
 
-import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
-import { Check, ChevronRight, Copy, Terminal } from "lucide-react";
+import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
+import { ChevronRight, Copy, Terminal } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { toast } from "@/lib/toast";
 import { motion, useReducedMotion } from "motion/react";
-import { Disclosure, Swap, Tooltip } from "@/components/ui";
+import { Disclosure, Tooltip } from "@/components/ui";
 
 const InsideTerminal = createContext(false);
 const segmenter = new Intl.Segmenter(undefined, { granularity: "grapheme" });
@@ -45,7 +45,7 @@ export function SweepLabel({ text, active, tone, transient = false }: {
 export function UserBubble({ text, className, children }: { text: string; className: string; children?: ReactNode }) {
   const [flight, setFlight] = useState<{ id: number; text: string } | null>(null);
   const reduce = useReducedMotion();
-  const shape = cn("relative whitespace-pre-wrap rounded-xl rounded-br-md px-3 py-1.5 text-body [overflow-wrap:anywhere]", className, text && "pr-6");
+  const shape = cn("relative whitespace-pre-wrap rounded-xl rounded-br-md px-3 py-1.5 text-body [overflow-wrap:anywhere]", className, text && "pr-5");
   return (
     <div className="relative max-w-[85%]">
       <div className={shape}>
@@ -64,38 +64,62 @@ export function UserBubble({ text, className, children }: { text: string; classN
   );
 }
 
+// Animate a non-interactive snapshot so the original stays readable and
+// neither the transcript height nor the reader’s scroll position changes.
+function liftCopy(source: HTMLElement, reduced: boolean) {
+  const box = source.getBoundingClientRect();
+  const echo = source.cloneNode(true) as HTMLElement;
+  echo.querySelectorAll("[data-copy-control], [data-copy-echo]").forEach(node => node.remove());
+  echo.querySelectorAll("[id]").forEach(node => node.removeAttribute("id"));
+  echo.removeAttribute("id");
+  echo.setAttribute("aria-hidden", "true");
+  echo.dataset.copyEcho = "";
+  echo.inert = true;
+  const style = getComputedStyle(source);
+  Object.assign(echo.style, {
+    position: "fixed", left: box.left + "px", top: box.top + "px", width: box.width + "px",
+    height: box.height + "px", margin: "0", maxWidth: "none", pointerEvents: "none",
+    color: style.color, font: style.font, zIndex: "9999", overflow: "hidden",
+  });
+  document.body.append(echo);
+  echo.scrollTop = source.scrollTop;
+  const animation = echo.animate([
+    { opacity: 0.75, transform: "translateY(0)", filter: "brightness(1)" },
+    { opacity: 1, transform: "translateY(0)", filter: "brightness(1.7)", offset: 0.18 },
+    { opacity: 0, transform: reduced ? "none" : "translateY(-28px)", filter: "brightness(1.1)" },
+  ], { duration: reduced ? 320 : 850, easing: "ease-out" });
+  animation.onfinish = animation.oncancel = () => echo.remove();
+}
+
 export function CopyButton({ text, label = "Copy message", className, onCopied }: {
   text: string | (() => string); label?: string; className?: string; onCopied?: () => void;
 }) {
-  const [ok, setOk] = useState(false);
-  const timer = useRef<number | undefined>(undefined);
-  useEffect(() => () => clearTimeout(timer.current), []);
+  const reduced = useReducedMotion();
   if (useContext(InsideTerminal) || (typeof text === "string" && !text.trim())) return null;
 
-  async function copy() {
+  async function copy(event: React.MouseEvent<HTMLButtonElement>) {
+    const source = event.currentTarget.closest<HTMLElement>("[data-copy-block]");
     try {
       await navigator.clipboard.writeText(typeof text === "function" ? text() : text);
-      if (onCopied) { onCopied(); return; }
-      clearTimeout(timer.current);
-      setOk(true);
-      timer.current = window.setTimeout(() => setOk(false), 1400);
     } catch {
-      setOk(false);
       toast("Couldn’t copy to the clipboard.");
+      return;
     }
+    if (onCopied) onCopied();
+    else if (source?.isConnected) liftCopy(source, !!reduced);
   }
 
   if (onCopied) return (
     <button type="button" aria-label={label} onClick={copy}
-      className="absolute bottom-0 right-0 flex size-8 items-end justify-end rounded-br-md p-1.5 text-inherit opacity-80 hover:opacity-100">
-      <Copy aria-hidden className="size-[10px]" />
+      className="absolute bottom-0 right-0 flex size-8 items-end justify-end rounded-br-md p-1 text-inherit opacity-80 hover:opacity-100">
+      <Copy aria-hidden className="size-2" />
     </button>
   );
   return (
-    <Tooltip label={ok ? "Copied" : label} className={cn("ml-auto flex w-fit leading-none", className)}>
-      <button type="button" aria-label={ok ? "Copied" : label} onClick={copy}
-        className="relative grid size-3.5 place-items-center text-inherit opacity-80 transition after:absolute after:-inset-2 hover:opacity-100">
-        <Swap id={ok ? "ok" : "copy"}>{ok ? <Check className="ol-pop size-3" /> : <Copy className="size-[11px]" />}</Swap>
+    <Tooltip label={label} className={cn("ml-auto flex w-fit leading-none", className)}>
+      <button data-copy-control type="button" aria-label={label} onClick={copy}
+        className="relative grid size-3 place-items-center text-inherit opacity-80 transition after:absolute after:-inset-2.5 hover:opacity-100">
+        <Copy aria-hidden className="size-[9px]" />
       </button>
     </Tooltip>
   );
@@ -117,7 +141,7 @@ export function CommandRow({ command, running, status, children, copyAll }: {
         {status}
       </button>
       <Disclosure open={open}>
-        <div className="min-w-0 pb-1 pl-5 text-muted-foreground">
+        <div data-copy-block className="min-w-0 pb-1 pl-5 text-muted-foreground">
           <pre className="whitespace-pre-wrap font-mono text-caption [overflow-wrap:anywhere]">{command}</pre>
           <InsideTerminal.Provider value>{children}</InsideTerminal.Provider>
           <CopyButton text={copyAll ?? command} label="Copy entire terminal" className="mt-0.5" />

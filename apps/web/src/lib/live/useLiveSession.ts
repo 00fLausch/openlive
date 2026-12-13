@@ -278,7 +278,7 @@ export function useLiveSession(chatId: string) {
     // tab's lifetime so reopening Live is instant (no re-download / shader recompile).
     client.current = null; engine.current = null; camRef.current = null; screenRef.current = null;
     // Keep `error` so the user sees why it ended; start() clears it next time.
-    set({ active: false, phase: "off", downloading: false, downloadPct: 0, cameraOn: false, screenOn: false, muted: false, pttActive: false, cameraStream: null, screenStream: null, sentSpeech: undefined, userCaption: "", userPartial: false, agentCaption: "", toolStatus: "", warming: false, permission: null, agentMeta: null, agentConnecting: false, todos: [], usage: null, terminals: {}, elicitation: null, typedQueue: [] });
+    set({ active: false, phase: "off", downloading: false, downloadPct: 0, cameraOn: false, screenOn: false, muted: false, pttActive: false, cameraStream: null, screenStream: null, revealingMessageId: undefined, sentSpeech: undefined, userCaption: "", userPartial: false, agentCaption: "", toolStatus: "", warming: false, permission: null, agentMeta: null, agentConnecting: false, todos: [], usage: null, terminals: {}, elicitation: null, typedQueue: [] });
   }, [chatId, set]);
   teardownRef.current = teardown;
 
@@ -574,7 +574,13 @@ export function useLiveSession(chatId: string) {
       const eng = new VoiceEngine({
         // Entering "listening" clears the previous answer's caption so the user
         // sees themselves (or "Listening…") the moment they start talking.
-        onPhase: (p: EnginePhase) => set(p === "listening" ? { phase: p, agentCaption: "", toolStatus: "" } : { phase: p }),
+        onPhase: (p: EnginePhase) => {
+          if (p === "idle" && revealRaf.current != null) closeSpokenSegment();
+          set({ phase: p,
+            ...(p === "idle" || p === "listening" ? { revealingMessageId: undefined } : {}),
+            ...(p === "listening" ? { agentCaption: "", toolStatus: "" } : {}),
+          });
+        },
         onPartial: (text) => set({ userCaption: text, userPartial: true, warming: false }),
         onUserText: (text, wordsAt, speaker, judged, aside) => void handleUserText(text, wordsAt, speaker, judged, aside),
         onSideTalk: (text, speaker, judged) => chatStore.aside(chatId, text, speaker, judged),
@@ -586,7 +592,7 @@ export function useLiveSession(chatId: string) {
         // audio so the panel shows exactly what's been said (honest on barge-in).
         onAgentText: (sentence, wordsAt) => {
           const startedAt = performance.now();
-          set({ agentCaption: sentence, agentCaptionAt: wordsAt, agentCaptionStart: startedAt });
+          set({ revealingMessageId: assistantId.current ?? undefined, agentCaption: sentence, agentCaptionAt: wordsAt, agentCaptionStart: startedAt });
           revealAt.current = wordsAt;
           revealStart.current = startedAt;
           const id = assistantId.current;
@@ -642,7 +648,7 @@ export function useLiveSession(chatId: string) {
           curChunk.current = null;
           // Clear any pending permission chip — the server cancels the ask on
           // barge-in, so a lingering approve/deny would just no-op if tapped.
-          set({ agentCaption: "", userCaption: "", userPartial: false, permission: null });
+          set({ revealingMessageId: undefined, agentCaption: "", userCaption: "", userPartial: false, permission: null });
         },
         // While a permission ask OR an elicitation is pending, the user's speech IS
         // the answer — never a barge-in. Barging there cancelled the very ask being
@@ -675,7 +681,7 @@ export function useLiveSession(chatId: string) {
       teardown("start_failed");
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [chatId, set, teardown, ensureClient, markReady]);
+  }, [chatId, set, teardown, ensureClient, markReady, closeSpokenSegment]);
 
   // Answer a bound agent's pending permission ask (chip tap or classified voice).
   const answerPermission = useCallback((optionId: string) => {
@@ -746,7 +752,7 @@ export function useLiveSession(chatId: string) {
   useEffect(() => {
     perf.reset();
     set({ boundAgent: readBind(chatId), boundCwd: readCwd(chatId), agentMeta: null,
-      usage: null, error: undefined, sentSpeech: undefined, userCaption: "", agentCaption: "", userPartial: false,
+      usage: null, error: undefined, revealingMessageId: undefined, sentSpeech: undefined, userCaption: "", agentCaption: "", userPartial: false,
       typedQueue: [], todos: [], terminals: {}, toolStatus: "", permission: null, elicitation: null });
   }, [chatId, set]);
 
@@ -779,6 +785,7 @@ export function useLiveSession(chatId: string) {
     if (typed) fact.current.typedTurns++;
     telemetry.track("onboarding_step", { step: "first_call_turn" });
     progress.current?.reset();
+    set({ revealingMessageId: undefined });
     interrupted.current = false;
     client.current?.userText(text, frames, wordsAt, speaker, aside, !!typed);
     turnStartedAt.current = Date.now();
