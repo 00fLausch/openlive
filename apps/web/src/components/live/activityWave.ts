@@ -2,7 +2,7 @@
 const profile = {
   width: 60, edge: 100, reach: 135, opacity: 75, glow: 90, light: 120,
   front: 147, tail: 94, floor: 69, depth: 2.8, soft: 2.65, gray: 69,
-  run: 1850, wait: 250, intro: 700, nose: 120, ease: 19, size: 15,
+  run: 1850, wait: 250, intro: 700, nose: 120, ease: 19,
 };
 const colors: Record<"thinking" | "reasoning" | "terminal", [number[], number[]]> = {
   thinking: [[25, 100, 226], [70, 174, 255]],
@@ -12,7 +12,6 @@ const colors: Record<"thinking" | "reasoning" | "terminal", [number[], number[]]
 export type WaveTone = keyof typeof colors;
 export type WavePhase = "intro" | "forward" | "return";
 export const wavePause = (tone: WaveTone) => tone === "thinking" ? 500 : profile.wait;
-export const waveSize = profile.size;
 const gray = [162, 166, 176].map(v => Math.round(v * profile.gray / 100));
 export const waveInk = "rgb(" + gray.join(",") + ")";
 const smooth = (t: number) => (1 - Math.cos(Math.PI * Math.min(1, Math.max(0, t)))) / 2;

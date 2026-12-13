@@ -7,7 +7,7 @@ import { toast } from "@/lib/toast";
 import { motion, useReducedMotion } from "motion/react";
 import { Disclosure, Tooltip } from "@/components/ui";
 
-import { waveGradient, waveInk, waveMotion, wavePause, waveSize, type WavePhase, type WaveTone } from "./activityWave";
+import { waveGradient, waveInk, waveMotion, wavePause, type WavePhase, type WaveTone } from "./activityWave";
 
 const InsideTerminal = createContext(false);
 const icons = { thinking: Sparkles, reasoning: Brain, terminal: Terminal };
@@ -63,7 +63,7 @@ export function SweepLabel({ text, active, tone, expanded, transient = false }: 
   const paint = moving ? { backgroundImage: waveGradient(tone, phase === "intro") } : undefined;
   return (
     <span ref={label} className="relative inline-flex w-fit min-w-0 max-w-full items-center"
-      style={{ fontSize: waveSize, color: waveInk }}>
+      style={{ color: waveInk }}>
       {moving ? <span aria-hidden className="activity-icon" style={paint}><Icon /></span>
         : <Icon aria-hidden className="mr-[.3em] size-[.94em] shrink-0" />}
       <span style={paint} className={cn("truncate", moving && "activity-text", moving && expanded !== undefined && "pr-[1.2em]")}>{text}</span>

@@ -1,7 +1,7 @@
 "use client";
 
 import { memo, useLayoutEffect, useRef, useState } from "react";
-import { AnimatePresence, motion } from "motion/react";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { useShallow } from "zustand/react/shallow";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
@@ -241,6 +241,53 @@ const MarkdownText = memo(function MarkdownText({ text, muted }: { text: string;
   );
 });
 
+const letters = new Intl.Segmenter(undefined, { granularity: "grapheme" });
+
+function AnswerText({ text, writing }: { text: string; writing: boolean }) {
+  const reduced = useReducedMotion();
+  const line = useRef<HTMLDivElement>(null);
+  const nextAt = useRef(0);
+  const [finishing, setFinishing] = useState(false);
+
+  useLayoutEffect(() => {
+    const node = line.current;
+    if (!node) return;
+    const previous = node.textContent ?? "";
+    if (reduced || !text.startsWith(previous)) {
+      node.textContent = text;
+      nextAt.current = 0;
+      setFinishing(false);
+      return;
+    }
+
+    // Keep earlier letters moving when the next voice chunk arrives.
+    // Group unusually large updates to bound the number of animations.
+    const delta = text.slice(previous.length);
+    const parts = Array.from(letters.segment(delta), part => part.segment);
+    const now = performance.now();
+    const stride = Math.max(1, Math.ceil(parts.length / 128));
+    const step = Math.min(20, 180 * stride / Math.max(1, parts.length));
+    for (let i = 0; i < parts.length; i += stride) {
+      const span = document.createElement("span");
+      span.textContent = parts.slice(i, i + stride).join("");
+      node.append(span);
+      const delay = Math.min(220, Math.max(0, nextAt.current - now));
+      span.animate([{ opacity: 0 }, { opacity: 1 }], { delay, duration: 160, easing: "ease-out", fill: "backwards" });
+      nextAt.current = now + delay + step;
+    }
+    if (parts.length) setFinishing(true);
+    const timer = window.setTimeout(() => {
+      node.textContent = text;
+      setFinishing(false);
+    }, Math.max(0, nextAt.current + 160 - now));
+    return () => window.clearTimeout(timer);
+  }, [text, writing, reduced]);
+
+  return writing || finishing
+    ? <div ref={line} className="whitespace-pre-wrap text-body text-foreground" />
+    : <><MarkdownText text={text} /><CopyButton text={text} /></>;
+}
+
 // Memoized: during the word-by-word voice reveal only ONE message object changes
 // per frame (chatStore preserves identities), so the rest skip re-render.
 const Message = memo(function Message({ msg, fresh, streaming, onSendAside, onNotForYou }: { msg: ChatMsg; fresh: boolean; streaming: boolean; onSendAside?: (id: string) => void; onNotForYou?: (id: string) => void }) {
@@ -289,9 +336,7 @@ const Message = memo(function Message({ msg, fresh, streaming, onSendAside, onNo
         const writing = live || (revealing && i === msg.parts.length - 1);
         return (
           <div data-copy-block key={i} className="min-w-0 w-fit max-w-full text-foreground">
-            {writing ? <div className="whitespace-pre-wrap text-body text-foreground">{part.text}</div>
-              : <MarkdownText text={part.text} />}
-            {!writing && <CopyButton text={part.text} />}
+            <AnswerText text={part.text} writing={writing} />
           </div>
         );
       })}
