@@ -21,10 +21,10 @@ export function Disclosure({ open, children, className }: { open: boolean; child
   return (
     <div onTransitionEnd={(e) => { if (e.target === e.currentTarget && e.propertyName === "grid-template-rows" && open) setClip(false); }}
       className={cn(
-        "grid transition-[grid-template-rows] duration-base ease-out-quart motion-reduce:transition-none",
+        "grid min-w-0 grid-cols-[minmax(0,1fr)] transition-[grid-template-rows] duration-base ease-out-quart motion-reduce:transition-none",
         open ? "grid-rows-[1fr]" : "grid-rows-[0fr]",
       )}>
-      <div inert={!open} className={cn("min-h-0 transition-opacity duration-base ease-out-quart", !open && "opacity-0", clip && "overflow-hidden", className)}>{children}</div>
+      <div inert={!open} className={cn("min-h-0 min-w-0 transition-opacity duration-base ease-out-quart", !open && "opacity-0", clip && "overflow-hidden", className)}>{children}</div>
     </div>
   );
 }

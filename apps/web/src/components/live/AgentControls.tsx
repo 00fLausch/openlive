@@ -8,7 +8,7 @@ import { api, type AgentStatus } from "@/lib/api";
 import { useApiModeChoice } from "@/lib/live/useApiModeChoice";
 import { agentState, API_KEY, CODING_AGENT } from "@/components/settings/WhoAnswers";
 import { useLiveStore } from "@/lib/live/liveStore";
-import { setConversationBind } from "@/lib/live/useLiveSession";
+import { chooseAgent } from "@/lib/live/useLiveSession";
 import type { AgentId } from "@/lib/live/liveClient";
 import { AgentIcon } from "./AgentIcon";
 import { OpenLiveOrb } from "@/components/OpenLiveOrb";
@@ -62,7 +62,7 @@ export function AgentQuickPick() {
     <Picker
       ariaLabel="Who answers"
       value={boundAgent ?? ""}
-      onChange={(id) => { if (activeChatId) setConversationBind(activeChatId, (id || null) as AgentId | null); }}
+      onChange={(id) => { if (activeChatId) chooseAgent(activeChatId, (id || null) as AgentId | null); }}
       options={[
         { id: "", name: API_KEY, detail: apiDetail(choice), icon: <OpenLiveOrb size={16} /> },
         ...agents.map((a) => ({ id: a.id, name: a.label, detail: a.state, icon: <AgentIcon id={a.id} className="size-4" /> })),
@@ -75,7 +75,7 @@ export function AgentQuickPick() {
  *  agent (Claude Code / Codex / Cursor). Persisted per conversation. `up`
  *  opens the menu above, for a selector low on the screen. `pending` while the
  *  default it shows is still being read, so it never says the API key meanwhile. */
-export function AgentSelect({ up = false, pending = false }: { up?: boolean; pending?: boolean }) {
+export function AgentSelect({ up = false, pending = false, topBar = false }: { up?: boolean; pending?: boolean; topBar?: boolean }) {
   const activeChatId = useUi((s) => s.activeChatId);
   const boundAgent = useLiveStore((s) => s.boundAgent);
   const openSettingsTab = useUi((s) => s.openSettingsTab);
@@ -87,7 +87,7 @@ export function AgentSelect({ up = false, pending = false }: { up?: boolean; pen
   const { agents, missing, loaded } = useTalkTo(boundAgent, mounted);
   const choice = useApiModeChoice();
   const label = pending ? "\u2026" : boundAgent ? agentLabel(boundAgent) : API_KEY;
-  const pick = (id: AgentId | null) => { if (activeChatId) setConversationBind(activeChatId, id); requestClose(); };
+  const pick = (id: AgentId | null) => { if (activeChatId) chooseAgent(activeChatId, id); requestClose(); };
 
   return (
     <div ref={ref} className={cn("relative", noDrag)}>
@@ -97,10 +97,10 @@ export function AgentSelect({ up = false, pending = false }: { up?: boolean; pen
           {pending ? null : boundAgent ? <AgentIcon id={boundAgent} className="size-3.5" /> : <OpenLiveOrb size={16} />}
         </span>
         <span data-chip-label className="min-w-0 truncate">{label}</span>
-        <ChevronDown aria-hidden className={cn("size-3.5 shrink-0 text-muted-foreground transition", open && "rotate-180")} />
+        {!topBar && <ChevronDown aria-hidden className={cn("size-3.5 shrink-0 text-muted-foreground transition", open && "rotate-180")} />}
       </button>
       {mounted && (
-        <div ref={menuRef} role="menu" aria-label="Who answers" className={cn("openlive-scroll absolute left-0 z-overlay max-h-[min(24rem,60vh)] w-72 max-w-[calc(100vw-2rem)] overflow-y-auto text-left", up ? "bottom-full mb-1.5" : "mt-1.5", menuPanel)}>
+        <div ref={menuRef} role="menu" aria-label="Who answers" className={cn("openlive-scroll absolute left-0 z-overlay max-h-[min(24rem,60vh)] w-72 max-w-[calc(100vw-2rem)] overflow-y-auto text-left", up ? "bottom-full mb-1.5" : "mt-1.5", topBar && "max-sm:fixed max-sm:inset-x-4 max-sm:top-[var(--topbar-menu-top,6rem)] max-sm:mt-0 max-sm:w-auto max-sm:max-w-none", menuPanel)}>
           <div role="group" aria-label={API_KEY}>
             <p aria-hidden className={cn("px-2.5 pb-1 pt-1.5", groupLabel)}>{API_KEY}</p>
             <Item checked={!boundAgent} onClick={() => pick(null)} icon={<OpenLiveOrb size={16} />} name={choice.loading ? "\u2026" : choice.providerName}

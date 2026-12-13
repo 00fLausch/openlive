@@ -1,10 +1,45 @@
 @import "tailwindcss";
 
-/* ─── Touch ─────────────────────────────────────────────────────────────────
-   On a phone a tap must not zoom: tapping a control stays in the page (pan and
-   pinch keep working). Chrome's double-tap zoom otherwise leaps into whatever
-   gets tapped twice, which on a voice call is everything. */
-*, *::before, *::after { touch-action: manipulation; }
+html, body { touch-action: pan-x pan-y; overscroll-behavior: none; }
+body, body * {
+  user-select: none !important;
+  -webkit-user-select: none !important;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+}
+body :is(input:not([type="range"]), textarea, [contenteditable="true"]) {
+  -webkit-user-select: text !important;
+  user-select: text !important;
+}
+@media (pointer: coarse) {
+  input, textarea, select, [contenteditable="true"] { font-size: max(16px, 1rem) !important; }
+  .fixed.inset-0 {
+    top: var(--ol-visible-top, 0px);
+    bottom: var(--ol-visible-bottom, 0px);
+  }
+  [data-covering="stage"] { padding-block: env(safe-area-inset-top) env(safe-area-inset-bottom); }
+}
+@media (max-width: 639px) {
+  .ol-callbar { grid-template-columns: auto minmax(0, 1fr) auto; }
+  .ol-callbar > div, .ol-callchips > div { gap: clamp(1px, 0.8vw, 5px); }
+  .ol-callchips button[aria-haspopup="menu"] {
+    width: clamp(28px, 9.1vw, 38px);
+    height: 34px;
+    justify-content: center;
+    padding: 0;
+  }
+  .ol-callchips .ol-usage, .ol-callchips button[aria-haspopup="dialog"] {
+    font-size: 11px;
+    padding-inline: 5px;
+    gap: 3px;
+    white-space: nowrap;
+  }
+  .ol-usage > .relative { width: 18px; }
+}
+@media (max-width: 370px) {
+  .ol-usage > .relative, .ol-callchips button[aria-haspopup="dialog"] > svg { display: none; }
+  .ol-callbar > div:not(.ol-callchips) button { width: 27px; padding-inline: 0; }
+}
 
 /* ─── OpenLive design tokens ───────────────────────────────────────────────
    Token *names* are mapped to CSS custom properties via @theme inline, so the
@@ -452,14 +487,6 @@ html.chromeless button:focus-visible { border-radius: 9999px; }
 .desktop .app-drag { -webkit-app-region: drag; }
 .desktop .app-drag :is(button, a, input, select, textarea, label, [role="button"], [data-interactive]) { -webkit-app-region: no-drag; }
 
-/* Native apps don't let you drag-select their chrome. Selection stays ON for
-   real content: anything the user typed or the model said (inputs, transcript
-   markdown, code, and anything tagged .ol-selectable). Web build unaffected. */
-.desktop body { user-select: none; -webkit-user-select: none; }
-.desktop :is(input, textarea, [contenteditable="true"], .ol-md, .ol-selectable, pre, code) {
-  user-select: text;
-  -webkit-user-select: text;
-}
 
 /* A small text control's pointer target grows to the 28px minimum, invisibly,
    so nothing around it moves. */

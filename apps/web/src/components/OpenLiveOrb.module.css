@@ -1,0 +1,12 @@
+.float {
+  animation: drift 7.5s ease-in-out infinite;
+}
+
+@keyframes drift {
+  0%, 100% { transform: translateY(2px); }
+  50% { transform: translateY(-4px); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .float { animation: none; }
+}

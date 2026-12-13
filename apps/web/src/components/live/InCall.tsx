@@ -2,13 +2,13 @@
 
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useShallow } from "zustand/react/shallow";
-import { Mic, MicOff, Video, VideoOff, ScreenShare, ScreenShareOff, ChevronUp, PanelRightOpen, Hand } from "lucide-react";
+import { Mic, MicOff, Video, VideoOff, ScreenShare, ScreenShareOff, ChevronUp, Hand } from "lucide-react";
 import { animate } from "motion/react";
 import { EXIT, GENTLE, useMotionTokens } from "@/lib/motion";
 import { useLiveStore, type LivePhase, type DeviceOpt } from "@/lib/live/liveStore";
-import { captionWindow } from "@/lib/live/voiceText";
+import { Caption, UserCaption } from "./LiveCaptions";
 import { agreeToDownload, declineDownload, downloadAsk, onDownloadAsk } from "@/lib/live/models";
-import { captionWords, wordsHeard } from "@openlive/shared/speech/timing";
+
 import { useUi } from "@/lib/uiStore";
 import { featureUsed } from "@/lib/featureUse";
 import { Orb } from "./Orb";
@@ -23,20 +23,11 @@ import { DownloadOffer } from "./DownloadOffer";
 import { isTextTarget } from "@/lib/live/keyTargets";
 import { SpotlightTour } from "@/components/SpotlightTour";
 import { cn } from "@/lib/cn";
-import { menuItem, menuLabel, menuPanel, MenuCheck, useMenu, Button, Swap, Tooltip, notice } from "@/components/ui";
-
-// The orb, its caption and the dock need about this much beside the Activity
-// panel; a narrower window floats the panel over the stage instead.
-const STAGE_MIN = 408;
-
-const PHASE_LABEL: Record<LivePhase, string> = {
-  off: "", connecting: "Connecting…", loading: "Preparing…", reconnecting: "Reconnecting…",
-  idle: "Listening", listening: "Listening…", thinking: "Thinking…", speaking: "Speaking",
-};
+import { menuItem, menuLabel, menuPanel, MenuCheck, useMenu, Button, Swap, Tooltip } from "@/components/ui";
 
 export interface InCallProps {
   chatId: string; phase: LivePhase; muted: boolean;
-  cameraOn: boolean; screenOn: boolean; cameraStream: MediaStream | null; screenStream: MediaStream | null; error?: string;
+  cameraOn: boolean; screenOn: boolean; cameraStream: MediaStream | null; screenStream: MediaStream | null;
   toggleMute: () => void;
   toggleCamera: () => void | Promise<void>; toggleScreen: () => void | Promise<void>;
   setMic: (id: string) => void; setCam: (id: string) => void;
@@ -51,7 +42,7 @@ export interface InCallProps {
 }
 
 export function InCall(props: InCallProps) {
-  const { chatId, phase, muted, cameraOn, screenOn, cameraStream, screenStream, error,
+  const { chatId, phase, muted, cameraOn, screenOn, cameraStream, screenStream,
     toggleMute, toggleCamera, toggleScreen, setMic, setCam, getLevels, getBands, onEnd, sendNow, sendAside, notForYou, pttDown, pttUp } = props;
   // Narrow selector: the captions and the status line change many times a turn,
   // so only <Caption> subscribes to them; this re-renders for the dock's state.
@@ -85,24 +76,8 @@ export function InCall(props: InCallProps) {
     onEnd();
   };
 
-  // Transcript sidebar: resizable width + open/closed, both remembered.
-  const panelOpen = useUi((s) => s.transcriptOpen);
-  const setPanelOpen = (v: boolean | ((open: boolean) => boolean)) =>
-    useUi.setState((s) => ({ transcriptOpen: typeof v === "function" ? v(s.transcriptOpen) : v }));
-  const panelW = useUi((s) => s.transcriptWidth);
-  const setPanelW = (w: number) => useUi.setState({ transcriptWidth: w });
-  // The call's width, live through a resize, so the panel can float over a
-  // stage that no longer has room beside it.
-  const body = useRef<HTMLDivElement>(null);
-  const [bodyW, setBodyW] = useState(Infinity);
-  useLayoutEffect(() => {
-    const el = body.current;
-    if (!el) return;
-    const ro = new ResizeObserver(([e]) => setBodyW(e!.contentRect.width));
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, []);
-  const overlay = bodyW - panelW < STAGE_MIN;
+  // Every call starts on the stage. Activity takes the entire area below the bar.
+  const [panelOpen, setPanelOpen] = useState(false);
 
   // The orb takes the room its box has, up to that box's own design size (rem),
   // so a short or zoomed window shrinks it instead of letting it collide with the
@@ -147,49 +122,41 @@ export function InCall(props: InCallProps) {
 
   return (
     <div ref={root} data-covering="stage" className="fixed inset-0 z-stage flex flex-col bg-background">
-      <TopBar />
+      <TopBar onActivity={() => setPanelOpen((v) => !v)} />
 
-      <div ref={body} className="relative flex min-h-0 flex-1">
+      <div className="relative flex min-h-0 flex-1">
         {/* stage — orb hero, floating tiles, control bar */}
         {/* The stage is a size container, so its secondary lines can give way to the
             orb by the stage's own height (not the window's) at any zoom. */}
-        <main className="relative flex min-w-0 flex-1 flex-col items-center overflow-hidden [container:stage/size]">
+        <main inert={panelOpen} className="relative isolate flex min-w-0 flex-1 flex-col items-center overflow-hidden [container:stage/size]">
           {/* Only the orb box shrinks; once it is gone the rest scrolls here, so it never reaches the dock. */}
           {!sharing && (
-            <div className="openlive-scroll flex min-h-0 w-full flex-1 flex-col items-center justify-center-safe overflow-y-auto">
+            <div className="openlive-scroll flex min-h-0 w-full flex-1 flex-col items-center justify-center-safe overflow-y-auto pt-[clamp(0px,calc(20cqh-100px),68px)]">
               <div ref={orbBox} className="flex min-h-0 w-[13.75rem] max-w-full shrink grow-0 basis-[13.75rem] items-center justify-center">
                 {orbSize > 0 && <Orb phase={phase} getLevels={getLevels} getBands={getBands} size={orbSize} />}
               </div>
-              <Caption phase={phase} />
-              <div className="mt-3 min-h-[1.875rem] shrink-0"><HoldToSend sendNow={sendNow} /></div>
+              <Caption />
+              <div className="mt-1 min-h-[1.875rem] shrink-0"><HoldToSend sendNow={sendNow} /></div>
             </div>
           )}
 
           {cameraOn && <CameraPiP stream={cameraStream} />}
-          {screenOn && <ScreenTile stream={screenStream} />}
+          {screenOn && !cameraOn && <ScreenTile stream={screenStream} />}
 
           <div className="absolute inset-x-0 top-3 z-20 mx-auto flex w-fit max-w-[min(28rem,calc(100%-7rem))] flex-col gap-2">
-            {error && <p role="alert" className={notice("danger")}>{error}</p>}
             <CallDownloadAsk />
           </div>
 
-          {!panelOpen && (
-            <Tooltip label="Show activity" keys="T" className="animate-fade-in absolute right-3 top-3 z-20">
-              <Button variant="secondary" icon size="md" onClick={() => setPanelOpen(true)} aria-label="Show activity">
-                <PanelRightOpen />
-              </Button>
-            </Tooltip>
-          )}
-
           {/* Stacked in flow above the bottom edge, so whatever is shown (the sharing
               pill, hints) takes its own height and nothing can lie over the dock. */}
-          <div className="mt-auto flex w-full shrink-0 flex-col items-center gap-3 px-4 pb-6 pt-3">
+          <div className="mt-auto flex w-full shrink-0 flex-col items-center gap-3 px-4 pb-4 pt-2">
+          {!sharing && <UserCaption />}
           {/* Status pill (orb + caption) while sharing, above the control bar
               so toggling a screen/camera share never resizes the bar itself. */}
           {sharing && (
-            <div className="flex max-w-full items-center gap-2 rounded-full border border-hairline px-3 py-1.5 shadow-pop surface-float">
-              <Orb phase={phase} getLevels={getLevels} getBands={getBands} size={26} />
-              <Caption phase={phase} pill />
+            <div className="flex w-full max-w-xl shrink-0 flex-col items-center gap-2">
+              <Caption compact />
+              <UserCaption compact />
               <HoldToSend sendNow={sendNow} compact />
             </div>
           )}
@@ -213,8 +180,8 @@ export function InCall(props: InCallProps) {
           </div>
         </main>
 
-        {/* transcript sidebar — resizable + collapsible */}
-        <TranscriptPanel open={panelOpen} chatId={chatId} width={Math.min(panelW, bodyW)} overlay={overlay} onResize={setPanelW} onClose={() => setPanelOpen(false)} onSendAside={sendAside} onNotForYou={notForYou} />
+        {/* full conversation overlay */}
+        <TranscriptPanel open={panelOpen} chatId={chatId} onClose={() => setPanelOpen(false)} onSendAside={sendAside} onNotForYou={notForYou} />
       </div>
 
       <SpotlightTour id="call" steps={[
@@ -232,64 +199,6 @@ function CallDownloadAsk() {
   return (
     <DownloadOffer title={`Download ${ask.name}?`} meanwhile={ask.meanwhile} files={ask.files} state={ask.state}
       yes="Download" onYes={() => void agreeToDownload()} onNo={declineDownload} className="shadow-pop" />
-  );
-}
-
-/** The live words (yours while you speak, the agent's as it says them) and the
- *  status line: on the stage under the orb, or as one line in the sharing pill. */
-function Caption({ phase, pill }: { phase: LivePhase; pill?: boolean }) {
-  const { userCaption, userPartial, agentCaption, agentCaptionAt, agentCaptionStart, toolStatus, warming, pttActive, talk } = useLiveStore(useShallow((s) => ({
-    userCaption: s.userCaption, userPartial: s.userPartial, agentCaption: s.agentCaption, agentCaptionAt: s.agentCaptionAt, agentCaptionStart: s.agentCaptionStart,
-    toolStatus: s.toolStatus, warming: s.warming, pttActive: s.pttActive, talk: s.talk,
-  })));
-  const [agentWindow, setAgentWindow] = useState("");
-  // Revealed word by word even when it all fits: "$1,200.50 on 2026-09-25" is
-  // three words to read and four seconds to say. Before paint, so a new caption
-  // never shows whole for a frame.
-  useLayoutEffect(() => {
-    const units = captionWords(agentCaption);
-    let raf = 0;
-    const tick = () => {
-      const heard = wordsHeard(agentCaptionAt, performance.now() - agentCaptionStart);
-      setAgentWindow(captionWindow(agentCaption, units, heard));
-      if (heard < units.length) raf = requestAnimationFrame(tick);
-    };
-    tick();
-    return () => cancelAnimationFrame(raf);
-  }, [agentCaption, agentCaptionAt, agentCaptionStart]);
-
-  // While a permission/elicitation modal is open, the user's speech is that modal's
-  // answer — it's shown INSIDE the modal (ModalVoiceInput), so don't also echo the
-  // interim caption here behind it ("taking my answer in the back").
-  const modalOpen = useLiveStore((s) => !!s.permission || !!s.elicitation);
-
-  // Just the WORDS — what you're saying (interim) or what the agent is saying. The
-  // live state is shown ONCE, by the status label below (no duplicate "Listening").
-  // Keyed per phrase, so each new one fades up in its place while its words fill in.
-  const words = userPartial && userCaption
-    ? (modalOpen ? null : <span key="you" className="animate-fade-in italic text-muted-foreground">{userCaption}</span>)
-    : agentCaption
-      ? <span key={agentCaptionStart} className="animate-fade-up inline-block font-medium text-foreground">{agentWindow || agentCaption}</span>
-      : null;
-
-  // Status line: a live tool cue while a tool runs, "Warming up…" right after
-  // connecting (both blue shimmer), push-to-talk while held, what to hold while
-  // push to talk waits for it, otherwise the phase label.
-  const holdLabel = talk.keys.length ? `Hold ${talk.keys.join(" ")} to talk` : "Hold to talk";
-  const statusLabel = pttActive ? "Listening, release to send" : toolStatus ? `${toolStatus}…` : warming ? "Warming up…"
-    : talk.mode === "ptt" && phase === "idle" ? holdLabel : PHASE_LABEL[phase];
-  const statusBusy = !!toolStatus || warming;
-
-  if (pill) return (
-    <span className="min-w-0 max-w-[16.25rem] truncate text-label" aria-live="polite">
-      {words ?? <span className={cn(statusBusy ? "arc-shimmer font-medium" : "text-muted-foreground")}>{statusLabel}</span>}
-    </span>
-  );
-  return (
-    <>
-      <p className="mt-8 min-h-7 max-w-xl shrink-0 overflow-hidden px-6 text-center text-title-lg leading-snug tracking-tight [@container_stage_(max-height:28rem)]:mt-3">{words}</p>
-      <p className={cn("mt-1 text-label uppercase tracking-wide", statusBusy ? "arc-shimmer font-medium" : "text-faint")}>{statusLabel}</p>
-    </>
   );
 }
 

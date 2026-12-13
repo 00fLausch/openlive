@@ -22,6 +22,7 @@ import { LanguagePicker, Experimental, SAMPLE, playPreview, useNativeEngines, va
 import { VoicesSettings } from "./VoicesSettings";
 import { PronunciationSettings } from "./PronunciationSettings";
 import { Section } from "./Section";
+import { PersonalitySettings } from "./PersonalitySettings";
 import { useSettingsNav } from "./nav";
 import { OneLine } from "./common";
 
@@ -232,6 +233,7 @@ export function VoiceSettings() {
       <Section id="set-voice-language" title="Language" desc="Transcription, the voice and the reply follow it.">
         <LanguagePicker />
       </Section>
+      <PersonalitySettings />
       <VoicePicker />
       <Section id="set-voice-speaking" title="Speaking" desc="Applies to every voice.">
         <SpeakingSpeed />

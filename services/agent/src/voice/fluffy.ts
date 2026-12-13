@@ -141,10 +141,22 @@ export function fluffySpeak(
     }
     started(rate);
     const reader = res.body.getReader();
+    // HTTP chunk boundaries are arbitrary. Losing a low byte would swap
+    // high and low bytes for every following sample until the next split.
+    let low: number | undefined;
     for (;;) {
       const { done: end, value } = await reader.read();
       if (end) break;
-      if (value && value.byteLength) opts.onChunk(new Uint8Array(value, value.byteOffset, value.byteLength));
+      if (!value.length) continue;
+      let bytes: Uint8Array = value;
+      if (low !== undefined) {
+        bytes = new Uint8Array(value.length + 1);
+        bytes[0] = low;
+        bytes.set(value, 1);
+      }
+      const aligned = bytes.length & ~1;
+      low = bytes[aligned];
+      if (aligned) opts.onChunk(bytes.subarray(0, aligned));
     }
   })();
   return { started: startedP, done, cancel: () => ctrl.abort() };

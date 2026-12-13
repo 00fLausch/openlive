@@ -16,12 +16,10 @@ export function HintChips({ className }: { className?: string }) {
   const active = useLiveStore((s) => s.active);
   const boundAgent = useLiveStore((s) => s.boundAgent);
   const agentMeta = useLiveStore((s) => s.agentMeta);
-  const error = useLiveStore((s) => s.error);
-  const errorCode = useLiveStore((s) => s.errorCode);
   const [dismissed, setDismissed] = useState<string[]>([]);
   const { smooth, fade, exit: leave } = useMotionTokens();
 
-  const hints = selectHints({ phase, active, boundAgent, agentMeta, error, errorCode }).filter((h) => !dismissed.includes(h.id));
+  const hints = selectHints({ phase, active, boundAgent, agentMeta }).filter((h) => !dismissed.includes(h.id));
   // The wrapper gives way with its tips, or it would still hold a gap in the dock's stack.
   const hasError = hints.some((h) => h.id.startsWith("err"));
   return (

@@ -11,7 +11,7 @@ import { usePresence } from "@/lib/usePopIn";
 import { useLiveStore } from "@/lib/live/liveStore";
 import { kindMeta, toolMeta as meta } from "@/lib/live/toolMeta";
 import { cn } from "@/lib/cn";
-import { usePointerDrag } from "@/lib/usePointerDrag";
+
 import { formatDuration, segmentTurn, summarizeWork, type ToolPart } from "@/lib/live/timeline";
 import { useMotionTokens } from "@/lib/motion";
 import { Disclosure, Button, SidePanelHeader, sidePanel, Swap, Tooltip } from "@/components/ui";
@@ -22,12 +22,10 @@ import { Composer, type ComposerHandle } from "./Composer";
 // The running conversation, beside the orb. Assistant turns render as they
 // happened — a collapsible "work" block (reasoning + tools, interleaved) followed
 // by the spoken answer, filled word-by-word in lockstep with the VOICE (see
-// useLiveSession) so it always shows exactly what was said. Resizable + closable,
+// useLiveSession) so it always shows exactly what was said. Full-size and closable,
 // with a composer at the foot for typing mid-call.
-export function TranscriptPanel({ open, chatId, width, overlay, onResize, onClose, onSendAside, onNotForYou }: {
-  open: boolean; chatId: string; width: number; onResize: (w: number) => void; onClose: () => void; onSendAside?: (id: string) => void; onNotForYou?: (id: string) => void;
-  /** The window is too narrow to sit beside the stage: float over it instead. */
-  overlay?: boolean;
+export function TranscriptPanel({ open, chatId, onClose, onSendAside, onNotForYou }: {
+  open: boolean; chatId: string; onClose: () => void; onSendAside?: (id: string) => void; onNotForYou?: (id: string) => void;
 }) {
   const msgs = useChat(chatId);
   const { userCaption, userPartial, todos, queue } = useLiveStore(useShallow((s) => ({
@@ -71,29 +69,14 @@ export function TranscriptPanel({ open, chatId, width, overlay, onResize, onClos
     scroller.current?.scrollTo({ top: scroller.current.scrollHeight, behavior: reduce ? "auto" : "smooth" });
   };
 
-  // Drag the left edge to resize; clamped to a sane range.
-  const drag = usePointerDrag();
-  const startResize = (e: React.PointerEvent) => {
-    e.preventDefault();
-    document.body.style.userSelect = "none";
-    const right = asideRef.current?.getBoundingClientRect().right ?? window.innerWidth;
-    drag((ev) => onResize(Math.min(640, Math.max(280, right - ev.clientX))), () => { document.body.style.userSelect = ""; });
-  };
-
   if (!mounted) return null;
   const empty = msgs.length === 0 && queue.length === 0 && !(userPartial && userCaption);
 
   return (
-    // The setup panel's shape, the same inset on every side: docked beside the
-    // stage, or floating over it when the window is too narrow for both.
-    <aside ref={asideRef} aria-label="Activity" style={{ width }}
+    <aside ref={asideRef} aria-label="Activity"
       onDragOver={(e) => { if (e.dataTransfer.types.includes("Files")) e.preventDefault(); }}
       onDrop={(e) => { e.preventDefault(); composer.current?.addFiles(Array.from(e.dataTransfer.files)); }}
-      className={cn(sidePanel(overlay), "max-w-[calc(100%-1.5rem)] shrink-0 overflow-hidden",
-        overlay ? "absolute inset-y-3 right-3 z-30" : "relative my-3 mr-3")}>
-      <Tooltip label="Drag to resize" className="absolute inset-y-0 left-0 z-10 w-2">
-        <div onPointerDown={startResize} className="w-full cursor-col-resize" />
-      </Tooltip>
+      className={cn(sidePanel(false), "absolute inset-0 z-40 overflow-hidden rounded-none bg-background [overflow-wrap:anywhere]")}>
       <SidePanelHeader title="Activity">
         {msgs.length > 0 && (
           <Tooltip label="Export transcript as Markdown"><Button variant="ghost" icon size="sm" onClick={() => exportTranscript(msgs)} aria-label="Export transcript"><Download /></Button></Tooltip>
@@ -235,7 +218,7 @@ function CopyButton({ text, label, className }: { text: string; label: string; c
 // parsing is the most expensive thing in this panel — never re-parse unchanged text.
 const MarkdownText = memo(function MarkdownText({ text, muted }: { text: string; muted?: boolean }) {
   return (
-    <div className={cn("ol-md min-w-0 leading-relaxed", muted ? "text-label text-muted-foreground" : "text-body text-foreground")}>
+    <div className={cn("ol-md min-w-0 max-w-full [overflow-wrap:anywhere] leading-relaxed", muted ? "text-label text-muted-foreground" : "text-body text-foreground")}>
       <ReactMarkdown
         remarkPlugins={[remarkGfm]}
         components={{
@@ -249,7 +232,7 @@ const MarkdownText = memo(function MarkdownText({ text, muted }: { text: string;
               <span className="group/code relative my-1.5 block overflow-hidden rounded-lg bg-surface shadow-xs">
                 <CopyButton text={body.replace(/\n$/, "")} label="Copy code"
                   className="absolute right-1.5 top-1.5 rounded-md opacity-0 surface-float transition group-hover/code:opacity-100 has-focus-visible:opacity-100" />
-                <code className="openlive-scroll block overflow-x-auto whitespace-pre p-2.5 font-mono text-label leading-relaxed">{body}</code>
+                <code className="openlive-scroll block whitespace-pre-wrap [overflow-wrap:anywhere] p-2.5 font-mono text-label leading-relaxed">{body}</code>
               </span>
             );
           },
@@ -354,9 +337,9 @@ const WorkBlock = memo(function WorkBlock({ parts, active, startedAt, endedAt }:
         className="flex min-h-7 w-full min-w-0 items-center gap-1.5 text-left text-label text-muted-foreground transition hover:text-foreground">
         <ChevronRight aria-hidden className={cn("size-3.5 shrink-0 transition-transform duration-base ease-standard motion-reduce:transition-none", expanded && "rotate-90")} />
         {active ? (
-          <span className="arc-shimmer min-w-0 truncate font-medium">{runningLabel}</span>
+          <span className="arc-shimmer min-w-0 whitespace-pre-wrap [overflow-wrap:anywhere] font-medium">{runningLabel}</span>
         ) : (
-          <span className="min-w-0 truncate">
+          <span className="min-w-0 [overflow-wrap:anywhere]">
             {summary.label}
             {summary.multiKind && <span className="text-faint"> · {tools.length} steps</span>}
             {hasReasoning && <span className="text-faint"> · reasoned</span>}
@@ -366,7 +349,7 @@ const WorkBlock = memo(function WorkBlock({ parts, active, startedAt, endedAt }:
         {!active && failed > 0 && <span className="flex shrink-0 items-center gap-1 text-destructive"><AlertCircle className="size-3" />{failed} failed</span>}
       </button>
       <Disclosure open={expanded}>
-        <div className="ml-1.5 flex flex-col gap-1 border-l border-border py-1 pl-3.5">
+        <div className="ml-1.5 flex min-w-0 flex-col gap-1 border-l border-border py-1 pl-3.5">
           {parts.map((p, i) =>
             p.kind === "reasoning" ? <ReasoningRow key={i} text={p.text} live={active && i === parts.length - 1} />
               : p.kind === "tool" ? <ToolRow key={i} part={p} />
@@ -391,26 +374,24 @@ function ReasoningRow({ text, live }: { text: string; live: boolean }) {
         <ChevronRight aria-hidden className={cn("size-3 shrink-0 transition-transform motion-reduce:transition-none", expanded && "rotate-90")} />
       </button>
       <Disclosure open={expanded}>
-        <div className="pb-1 pl-5.5"><MarkdownText text={text} muted /></div>
+        <div className="min-w-0 pb-1 pl-5.5"><MarkdownText text={text} muted /></div>
       </Disclosure>
     </div>
   );
 }
 
-/** A built-in tool: one line, the full summary a tap away when it is cut off. */
+/** A built-in tool: keep the command readable even with long paths. */
 function ToolRow({ part }: { part: Extract<Part, { kind: "tool" }> }) {
-  const [full, setFull] = useState(false);
   const m = meta(part.tool);
   const failed = part.done && part.detail === "error";
   return (
-    <button type="button" onClick={() => part.summary && setFull((v) => !v)} aria-expanded={part.summary ? full : undefined}
-      className={cn("animate-fade-in flex min-h-7 w-full min-w-0 items-center gap-2 text-left text-label text-muted-foreground", part.summary && "transition hover:text-foreground", full && "items-start py-1")}>
+    <div className="animate-fade-in flex min-h-7 w-full min-w-0 flex-wrap items-center gap-x-2 gap-y-1 py-1 text-left text-label text-muted-foreground">
       {!part.done ? <Loader2 aria-hidden className="size-3.5 shrink-0 animate-spin text-accent" />
         : failed ? <AlertCircle aria-hidden className="size-3.5 shrink-0 text-destructive" />
         : <ToolGlyph tool={part.tool} />}
       <span className={cn("shrink-0", failed && "text-destructive")}>{part.done ? m.label : `${m.active}…`}</span>
       {failed && <span className="shrink-0 text-micro text-destructive">failed</span>}
-      {part.summary && <span className={cn("min-w-0 font-mono text-caption text-faint", full ? "whitespace-pre-wrap break-words" : "truncate")}>{part.summary}</span>}
-    </button>
+      {part.summary && <span className="min-w-0 flex-[1_1_12rem] whitespace-pre-wrap font-mono text-caption text-faint [overflow-wrap:anywhere]">{part.summary}</span>}
+    </div>
   );
 }

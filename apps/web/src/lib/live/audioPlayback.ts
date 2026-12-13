@@ -7,11 +7,20 @@
 // voice would leak into the mic uncancelled and break barge-in. Instead we route
 // through a MediaStreamDestination into a hidden <audio> element — which AEC3
 // DOES reference — so the agent's own voice is cancelled from the mic input.
+import { EchoReference } from "./echoReference";
 import { octaveBands } from "./spectrum";
 import { captureEvent } from "./ttsCapture";
 
 /** Where play() put a chunk on the context clock, for the debug capture (ttsCapture.ts). */
 export interface PlayInfo { startAt: number; now: number; prevEnd: number; held: boolean; rate: number; baseLatency: number; outputLatency: number | undefined }
+
+// Anchor the ramp at the current gain, even halfway through another fade.
+function rampFromNow(gain: AudioParam, now: number, target: number, end: number) {
+  const value = gain.value;
+  gain.cancelScheduledValues(now);
+  gain.setValueAtTime(value, now);
+  gain.linearRampToValueAtTime(target, end);
+}
 
 export class AudioPlayer {
   private ctx: AudioContext | null = null;
@@ -22,6 +31,11 @@ export class AudioPlayer {
   private tap: Float32Array | null = null;         // reusable time-domain buffer
   private freq: Uint8Array | null = null;          // reusable frequency buffer (spectrum)
   private nextAt = 0;
+  private readonly reference = new EchoReference();
+  private volume: GainNode | null = null;
+  private envelope: GainNode | null = null;
+  private fadeAt = 0;
+  private pauseTimer?: ReturnType<typeof setTimeout>;
   private minEpoch = 0;
   private sources = new Set<AudioBufferSourceNode>();
   private timers = new Set<ReturnType<typeof setTimeout>>(); // pending onStart callbacks
@@ -48,8 +62,10 @@ export class AudioPlayer {
       this.dcBlock = this.ctx.createBiquadFilter();
       this.dcBlock.type = "highpass";
       this.dcBlock.frequency.value = 30;
-      this.dcBlock.connect(this.sink);
-      this.dcBlock.connect(this.analyser);
+      this.volume = this.ctx.createGain();
+      this.dcBlock.connect(this.volume);
+      this.volume.connect(this.sink);
+      this.volume.connect(this.analyser);
       const el = document.createElement("audio");
       el.autoplay = true;
       el.setAttribute("playsinline", "");
@@ -60,8 +76,8 @@ export class AudioPlayer {
       this.el = el;
       if (this.sinkId) this.route(el);
     }
-    if (this.held) void this.ctx.suspend();
-    else if (this.ctx.state === "suspended") void this.ctx.resume();
+    if (this.held && !this.pauseTimer) void this.ctx.suspend();
+    else if (!this.held && this.ctx.state === "suspended") void this.ctx.resume();
     return this.ctx;
   }
 
@@ -88,13 +104,34 @@ export class AudioPlayer {
     buf.getChannelData(0).set(f32); // avoids the Float32Array<ArrayBufferLike> generic mismatch
     const src = ctx.createBufferSource();
     src.buffer = buf;
-    src.connect(this.dcBlock!); // → MediaStreamDestination → <audio> (AEC-visible), and the analyser tap
     const prevEnd = this.nextAt;
-    // Steady streaming schedules just ahead; after a gap (a jittery link, a barge-in
-    // flush) it buffers deeper, so the next chunk meets a running queue instead of an
-    // underrun — the crackle a phone over a tunneled link kept hearing.
-    const lead = prevEnd <= ctx.currentTime ? 0.15 : 0.03;
-    const startAt = Math.max(ctx.currentTime + lead, prevEnd);
+    const now = ctx.currentTime;
+    // Never insert a gap into a still-running queue. Start a fresh reply
+    // promptly, reserving the deeper jitter buffer for actual underruns.
+    const contiguous = prevEnd > now && this.envelope !== null;
+    const underrun = prevEnd > 0 && now - prevEnd < 0.3;
+    const startAt = contiguous ? prevEnd : now + (underrun ? 0.15 : 0.075);
+    // Leave the bus muted after a cut until the next reply starts. Restoring
+    // gain while the high-pass still rings produces a second click.
+    if (!prevEnd && !this.held) this.volume!.gain.setValueAtTime(1, startAt);
+    const end = startAt + buf.duration;
+    const fade = Math.min(0.004, buf.duration / 3);
+    if (!contiguous) {
+      this.envelope = ctx.createGain();
+      this.envelope.connect(this.dcBlock!);
+      this.envelope.gain.setValueAtTime(0, startAt);
+      this.envelope.gain.linearRampToValueAtTime(1, startAt + fade);
+    } else if (this.fadeAt > now) {
+      // Remove only the previous tail fade. Normal packet joins stay at unity.
+      this.envelope!.gain.cancelScheduledValues(this.fadeAt);
+    } else {
+      rampFromNow(this.envelope!.gain, now, 1, startAt + fade);
+    }
+    this.fadeAt = end - fade;
+    this.envelope!.gain.setValueAtTime(1, this.fadeAt);
+    this.envelope!.gain.linearRampToValueAtTime(0, end);
+    src.connect(this.envelope!);
+    this.reference.schedule(f32, sampleRate, startAt, now);
     src.start(startAt);
     // Chromium sometimes keeps repeating a resampled (24 kHz in a 48 kHz context)
     // buffer's last 128-frame quantum after it ends, a buzz of up to ~5 s under the
@@ -112,11 +149,30 @@ export class AudioPlayer {
     this.timers.add(t);
   }
 
-  /** Pause mid-word, keeping everything queued: release() goes on from the same sample. */
+  get hasPlaybackReference() { return this.reference.active; }
+
+  matchesEcho(frame: Float32Array) {
+    return !!this.ctx && this.reference.matches(frame, this.ctx.currentTime);
+  }
+
+  private ramp(to: number) {
+    if (!this.ctx || !this.volume) return;
+    const now = this.ctx.currentTime;
+    rampFromNow(this.volume.gain, now, to, now + 0.006);
+  }
+
+  /** Fade to silence before stopping the clock; resume from the same sample. */
   hold() {
     captureEvent("hold", this.ctx?.currentTime);
+    if (this.held) return;
     this.held = true;
-    void this.ctx?.suspend();
+    if (this.ctx) {
+      this.ramp(0);
+      this.pauseTimer = setTimeout(() => {
+        this.pauseTimer = undefined;
+        if (this.held) void this.ctx?.suspend();
+      }, 10);
+    }
     for (const t of this.timers) clearTimeout(t);
     this.timers.clear();
   }
@@ -124,7 +180,10 @@ export class AudioPlayer {
     if (!this.held) return;
     captureEvent("release", this.ctx?.currentTime);
     this.held = false;
+    clearTimeout(this.pauseTimer);
+    this.pauseTimer = undefined;
     if (!this.ctx) return;
+    this.ramp(1);
     void this.ctx.resume();
     for (const [onStart, at] of this.cues) this.arm(onStart, at);
   }
@@ -132,7 +191,13 @@ export class AudioPlayer {
   flush(epoch: number) {
     captureEvent("flush", this.ctx?.currentTime);
     this.minEpoch = epoch;
-    for (const s of this.sources) { try { s.stop(); } catch { /* already stopped */ } }
+    clearTimeout(this.pauseTimer);
+    this.pauseTimer = undefined;
+    const now = this.ctx?.currentTime ?? 0;
+    this.reference.cut(now);
+    this.envelope = null;
+    this.ramp(0);
+    for (const s of this.sources) { try { s.stop(now + 0.007); } catch { /* already stopped */ } }
     this.sources.clear();
     for (const t of this.timers) clearTimeout(t); // drop pending caption updates
     this.timers.clear();
@@ -170,6 +235,7 @@ export class AudioPlayer {
     this.flush(Number.MAX_SAFE_INTEGER);
     try { this.el?.pause(); this.el?.remove(); } catch { /* */ }
     try { void this.ctx?.close(); } catch { /* */ }
+    this.volume = null;
     this.el = null; this.sink = null; this.ctx = null; this.analyser = null; this.tap = null; this.dcBlock = null;
   }
 }

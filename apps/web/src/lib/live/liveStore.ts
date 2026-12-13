@@ -27,6 +27,7 @@ interface LiveState {
   screenStream: MediaStream | null;
   cameraStream: MediaStream | null;
   userCaption: string;
+  sentSpeech?: { text: string; at: number };
   userPartial: boolean; // true while the user caption is still interim (greyed)
   agentCaption: string;
   agentCaptionAt: number[]; // each caption word's onset (ms after agentCaptionStart): paces the word-by-word caption reveal

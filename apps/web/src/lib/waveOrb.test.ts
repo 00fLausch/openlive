@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { advancePhase, decorate, glassBody, lin, MARK_POSE, micGate, mixFrame, srgb, TARGETS, transitionTo, voiceBands, WAVE_ORB_RADIUS, WAVE_ORB_STATES } from "./waveOrb";
+import { advancePhase, articulation, coatSpring, decorate, expression, glassBody, lin, MARK_POSE, micGate, mixFrame, orbPixelRatio, srgb, TARGETS, transitionTo, voiceBands, WAVE_ORB_RADIUS, WAVE_ORB_STATES } from "./waveOrb";
 
 describe("wave orb colour", () => {
   it("round-trips sRGB through linear light", () => {
@@ -7,10 +7,17 @@ describe("wave orb colour", () => {
   });
 
   it("mixes in linear light, so black to white passes a bright middle, not sRGB grey", () => {
-    const black = { n: [], c: [0, 0, 0] }, white = { n: [], c: [1, 1, 1] };
+    const black = { n: [], c: [0, 0, 0], pigment: [0, 0, 0] }, white = { n: [], c: [1, 1, 1], pigment: [1, 1, 1] };
     expect(srgb(mixFrame(black, white, 0.5).c[0]!)).toBeCloseTo(0.7354, 3);
   });
 
+  it("blends distinct coat colours continuously across interrupted transitions", () => {
+    const { idle, listening, thinking, speaking } = TARGETS;
+    expect(new Set([idle, listening, thinking, speaking].map(s => s.pigment.join())).size).toBe(4);
+    const midway = mixFrame(idle, listening, 0.5);
+    midway.pigment.forEach((v, i) => expect(v).toBeCloseTo((idle.pigment[i]! + listening.pigment[i]!) / 2));
+    expect(mixFrame(midway, speaking, 0).pigment).toEqual(midway.pigment);
+  });
   it("has six colours and every parameter for each state", () => {
     for (const name of Object.keys(WAVE_ORB_STATES) as (keyof typeof WAVE_ORB_STATES)[]) {
       expect(TARGETS[name].c).toHaveLength(18);
@@ -37,11 +44,11 @@ describe("wave orb colour", () => {
 });
 
 describe("wave orb transitions", () => {
-  it("snaps into working states and settles into the rest", () => {
+  it("blends working palettes smoothly and settles slowly into rest", () => {
     const into = transitionTo("speaking", false), out = transitionTo("idle", false);
-    expect(into.dur).toBe(360);
-    expect(into.ease(0.5)).toBeCloseTo(0.875);
-    expect(out.dur).toBe(650);
+    expect(into.dur).toBe(900);
+    expect(into.ease(0.5)).toBeCloseTo(0.5);
+    expect(out.dur).toBe(1200);
     expect(out.ease(0.5)).toBeCloseTo(0.5);
     expect(transitionTo("speaking", true).dur).toBe(300);
   });
@@ -77,7 +84,7 @@ describe("the mark", () => {
   });
 
   it("glides into any other state rather than snapping", () => {
-    expect(transitionTo("idle", false).dur).toBe(650);
+    expect(transitionTo("idle", false).dur).toBe(1200);
     const half = mixFrame(TARGETS.mark, TARGETS.idle, 0.5);
     half.n.forEach((v, i) => expect(v).toBeCloseTo((TARGETS.mark.n[i]! + TARGETS.idle.n[i]!) / 2, 12));
   });
@@ -141,6 +148,55 @@ describe("WAVE_ORB_RADIUS", () => {
   });
 });
 
+describe("speech articulation", () => {
+  const vowel = { low: 0.8, mid: 0.65, high: 0.3, all: 0.7 };
+
+  it("closes on a pause even while spectral energy lingers", () => {
+    const move = articulation();
+    expect(move(vowel, 0.8, 0.06).jaw).toBeGreaterThan(0.75);
+    expect(move(vowel, 0, 0.15).jaw).toBeLessThan(0.05);
+  });
+
+  it("rounds low vowels and narrows the opening on sibilants", () => {
+    const low = articulation()({ ...vowel, mid: 0.1, high: 0.05 }, 0.8, 0.2);
+    const high = articulation()({ ...vowel, low: 0.1, high: 0.9 }, 0.8, 0.2);
+    expect(low.round).toBeGreaterThan(high.round);
+    expect(high.spread).toBeGreaterThan(low.spread);
+    expect(high.jaw).toBeLessThan(low.jaw);
+  });
+
+  it("lets the tongue trail the jaw through attack and release", () => {
+    const move = articulation();
+    const attack = move(vowel, 0.8, 0.04);
+    expect(attack.follow).toBeLessThan(attack.jaw);
+    move(vowel, 0.8, 0.15);
+    const release = move(vowel, 0, 0.06);
+    expect(release.follow).toBeGreaterThan(release.jaw);
+  });
+
+  it("forms the next rounded vowel even on a quiet onset", () => {
+    const onset = articulation()({ ...vowel, mid: 0.12, high: 0.03 }, 0.1, 0.04);
+    expect(onset.round).toBeGreaterThan(onset.jaw);
+  });
+  it("resets the moving lips for reduced motion", () => {
+    const move = articulation();
+    move(vowel, 1, 0.1);
+    expect(move(vowel, 1, 0.1, true)).toEqual({ jaw: 0, round: 0, spread: 0, follow: 0 });
+  });
+});
+describe("orb rendering density", () => {
+  it("supersamples the live face without turning icons into faces", () => {
+    expect(orbPixelRatio(360, 360, WAVE_ORB_RADIUS, 1)).toBe(2);
+    expect(orbPixelRatio(64 / WAVE_ORB_RADIUS, 64 / WAVE_ORB_RADIUS, WAVE_ORB_RADIUS, 1)).toBe(2);
+    expect(orbPixelRatio(40, 40, WAVE_ORB_RADIUS, 1)).toBe(1);
+  });
+
+  it("bounds extra samples and keeps native detail on high-density screens", () => {
+    expect(orbPixelRatio(800, 800, WAVE_ORB_RADIUS, 1) * 800).toBe(1024);
+    expect(orbPixelRatio(360, 360, WAVE_ORB_RADIUS, 3)).toBe(3);
+    expect(orbPixelRatio(1280, 1280, WAVE_ORB_RADIUS, 2)).toBe(2);
+  });
+});
 describe("the fluffy mark", () => {
   // A context that records every call it receives, so the drawing itself is
   // the assertion: fur strokes, eye ellipses, a nose path.
@@ -160,9 +216,43 @@ describe("the fluffy mark", () => {
     expect(calls).toContain("stroke"); // the fur strands
     expect(calls.filter((c) => c === "quadraticCurveTo").length).toBeGreaterThan(2); // the fur bends
     expect(calls).toContain("createRadialGradient"); // the soft discs and rings
-    expect(calls.filter((c) => c === "translate").length).toBe(9); // two blink boxes + 2 eyes x3 soft discs + nose
+    expect(calls.filter((c) => c === "ellipse")).toHaveLength(2);
+    expect(calls).toContain("bezierCurveTo");
   });
 
+  it("moves the coat with a delayed response that settles after speech", () => {
+    const spring = coatSpring();
+    expect(spring(0, 0.1)).toBe(0);
+    const first = spring(1, 1 / 60);
+    expect(first).toBeGreaterThan(0);
+    expect(first).toBeLessThan(0.1);
+    expect(spring(1, 0.1)).toBeGreaterThan(0.5);
+    expect(spring(0, 0.02)).toBeGreaterThan(0.3);
+    expect(spring(0, 1)).toBeCloseTo(0, 3);
+    expect(spring(1, 0.1, true)).toBe(0);
+    expect(spring(0, 0.1)).toBe(0);
+  });
+
+  it("keeps the same motion at different frame rates", () => {
+    const slow = coatSpring(), fast = coatSpring();
+    fast(1, 1 / 60);
+    expect(fast(1, 1 / 60)).toBeCloseTo(slow(1, 1 / 30), 8);
+  });
+
+  it("fully closes the lids, then opens them more slowly", () => {
+    expect(expression(0, 0).open).toBe(1);
+    expect(expression(2.48, 1).open).toBe(0);
+    expect(expression(2.5, 0).open).toBe(0);
+    expect(expression(2.55, 0).open).toBeGreaterThan(0);
+    expect(expression(2.55, 0).open).toBeLessThan(0.5);
+    expect(expression(2.67, 0).open).toBe(1);
+  });
+  it("blinks, glances and lifts the gaze during speech", () => {
+    expect(expression(2.47, 0).open).toBeLessThan(0.1);
+    expect(expression(2.7, 0).open).toBe(1);
+    expect(expression(1.7, 0).x).toBeLessThan(0);
+    expect(expression(0, 1).y).toBeLessThan(expression(0, 0).y);
+  });
   it("leaves an icon-sized orb as the plain glass logo", () => {
     expect(drawn(40, 40)).toHaveLength(0);
   });
@@ -170,7 +260,8 @@ describe("the fluffy mark", () => {
   it("draws fur but no face on a ball too small for a face", () => {
     const calls = drawn(70, 70); // ~43 device px across: fur, no eyes yet
     expect(calls).toContain("stroke");
-    expect(calls).not.toContain("translate"); // no soft disc, so no face
+    expect(calls).not.toContain("ellipse");
+    expect(calls).not.toContain("bezierCurveTo");
   });
 });
 
@@ -206,5 +297,22 @@ describe("micGate", () => {
 
   it("gives an analyser that has not filled yet as silence", () => {
     expect(micGate()([0, 0, 0, 0, 0], 1 / 60)).toEqual([0, 0, 0, 0, 0]);
+  });
+});
+
+
+describe("state-specific expression", () => {
+  it("rests with sleepy eyelids and keeps an alert listening face", () => {
+    expect(expression(0, 0, "idle").open).toBeCloseTo(0.64);
+    expect(expression(0, 0, "listening").open).toBe(1);
+    expect(expression(2.48, 0, "idle").open).toBe(0);
+  });
+  it("looks farther around while thinking", () => {
+    expect(Math.abs(expression(1.7, 0, "thinking").x)).toBeGreaterThan(Math.abs(expression(1.7, 0, "listening").x));
+    for (let t = 0; t < 30; t += 0.1) {
+      const face = expression(t, 0, "idle");
+      expect(face.open).toBeGreaterThanOrEqual(0);
+      expect(face.open).toBeLessThanOrEqual(1);
+    }
   });
 });

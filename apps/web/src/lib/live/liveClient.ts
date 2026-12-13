@@ -110,6 +110,7 @@ export class LiveClient {
     const ws = new WebSocket(`${base}/live?chat=${encodeURIComponent(this.chatId)}${auth}${lang ? `&lang=${lang}` : ""}${this.opts.flow ? "&flow=1" : ""}${device ? "&device=1" : ""}`);
     ws.binaryType = "arraybuffer";
     ws.onopen = () => {
+      if (this.closedByUser || this.ws !== ws) return;
       this.publish("open");
       this.h.onOpen?.(); // sends the bind FIRST so a flushed turn lands on a bound agent
       // Flush any user turns that were spoken during the reconnect window — otherwise
@@ -141,6 +142,7 @@ export class LiveClient {
     };
     ws.onerror = () => { /* onclose follows; reconnect handles it */ };
     ws.onmessage = (ev) => {
+      if (this.closedByUser || this.ws !== ws) return;
       if (typeof ev.data !== "string") return; // server sends no binary now
       this.attempts = 0; // a real message proves the whole path works → reset budget
       let m: any;

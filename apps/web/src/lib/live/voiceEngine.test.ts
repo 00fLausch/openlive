@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 
 vi.mock("@ricky0123/vad-web", () => ({ MicVAD: class {} }));
 // A streaming engine: the sentence's audio in two chunks, a tick apart.
-const tts = vi.hoisted(() => ({ chunks: [] as Float32Array[], calls: 0, texts: [] as string[], heard: "", at: [] as number[], gate: Promise.resolve(), complete: false }));
+const tts = vi.hoisted(() => ({ chunks: [] as Float32Array[], calls: 0, texts: [] as string[], heard: "", at: [] as number[], gate: Promise.resolve(), complete: false, turnError: false }));
 // Speech-to-text hears `tts.heard` at `tts.at`, and the turn model calls it unfinished.
 vi.mock("./models", () => ({
   resetNativeFallbacks() {},
@@ -13,7 +13,7 @@ vi.mock("./models", () => ({
   },
   stt: async () => { await tts.gate; return { text: tts.heard, at: tts.at }; },
   turnModelReady: () => true,
-  turnComplete: async () => tts.complete,
+  turnComplete: async () => { if (tts.turnError) throw new Error("turn model unavailable"); return tts.complete; },
   activeSttEngine: () => "whisper",
   hasWebGPU: () => false,
 }));
@@ -278,6 +278,22 @@ it("voices nothing, and asks no engine, once stopped", async () => {
 
 // "Stop, just say hello" over the agent: sent the moment it ends, not held as a
 // mid-thought pause. Said into silence, the same words are held.
+it("sends recognized speech when the turn model fails", async () => {
+  const sent: string[] = [];
+  const eng = new VoiceEngine({ onPhase() {}, onPartial() {}, onBargeIn() {}, onHold() {}, onUserText: (t: string) => sent.push(t) } as never, { ...playNow, playing: () => false } as never) as any;
+  tts.heard = "What time is it?";
+  tts.turnError = true;
+  try {
+    Object.assign(eng, { phase: "idle", micRms: 1 });
+    eng.onSpeechStart();
+    await eng.onSpeechEnd(new Float32Array(16000).fill(0.1));
+    expect(sent).toEqual(["What time is it?"]);
+  } finally {
+    tts.turnError = false;
+    eng.stop();
+  }
+});
+
 it("sends an utterance that barged in without the mid-thought hold", async () => {
   const run = async (overReply: boolean, heard = "stop just say hello") => {
     tts.heard = heard;
@@ -369,6 +385,97 @@ function overReply(phase = "speaking", h: Record<string, unknown> = {}) {
   Object.assign(eng, { phase, micRms: 1, replyOpen: true });
   return { eng: eng as any, seen };
 }
+
+it("keeps speaking through delayed echo and cancels immediately for real speech over it", async () => {
+  const { eng, seen } = overReply();
+  let echo = true;
+  Object.assign(eng.player, { hasPlaybackReference: true, matchesEcho: () => echo });
+  eng.onSpeechStart();
+  for (let i = 0; i < 60; i++) eng.onFrame(frame, true);
+  expect(seen).toMatchObject({ held: false, cuts: 0 });
+  echo = false;
+  eng.onFrame(frame, true);
+  expect(seen.held).toBe(false);
+  for (let i = 0; i < 12; i++) eng.onFrame(frame, true);
+  expect(seen).toMatchObject({ held: false, cuts: 1, flushed: 1 });
+  tts.heard = "stop, I have a question";
+  await eng.onSpeechEnd(second);
+  expect(seen.cuts).toBe(1);
+  expect(seen.sent).toEqual([tts.heard]);
+});
+
+it("never pauses or sends a turn for a speaker echo or a short VAD misfire", async () => {
+  const { eng, seen } = overReply();
+  Object.assign(eng.player, { hasPlaybackReference: true, matchesEcho: () => true });
+  eng.onSpeechStart();
+  for (let i = 0; i < 45; i++) eng.onFrame(frame, true);
+  await eng.onSpeechEnd(second);
+  eng.player.matchesEcho = () => false;
+  eng.onSpeechStart();
+  eng.onFrame(frame, true);
+  eng.segmentLost();
+  expect(seen).toMatchObject({ held: false, cuts: 0, sent: [] });
+  expect(eng.checkingPlayback).toBe(false);
+});
+
+it("ignores brief unmatched echo and retains the beginning of a sustained interruption", async () => {
+  const { eng, seen } = overReply();
+  Object.assign(eng.player, { hasPlaybackReference: true, matchesEcho: () => false });
+  eng.onSpeechStart();
+  for (let i = 0; i < 4; i++) eng.onFrame(frame, true);
+  expect(seen.held).toBe(false);
+  eng.onFrame(frame, true);
+  expect(seen).toMatchObject({ held: false, cuts: 1, flushed: 1 });
+  expect(eng.overlapSamples).toBeGreaterThanOrEqual(5120);
+  tts.heard = "stop, I have a question";
+  await eng.onSpeechEnd(second);
+  expect(seen.cuts).toBe(1);
+  expect(seen.sent).toEqual([tts.heard]);
+});
+
+it("independent speech cancels synthesis and late reply text before slow STT returns", async () => {
+  const { eng, seen } = overReply();
+  Object.assign(eng.player, { hasPlaybackReference: true, matchesEcho: () => false });
+  const synthesis = new AbortController();
+  eng.ttsAbort = synthesis;
+  eng.onSpeechStart();
+  for (let i = 0; i < 5; i++) eng.onFrame(frame, true);
+  expect(seen.cuts).toBe(1);
+  expect(synthesis.signal.aborted).toBe(true);
+  expect(eng.acceptingReply).toBe(false);
+  eng.feedAgentDelta("This belongs to the interrupted reply.");
+  expect(eng.acceptingReply).toBe(false);
+  let finish!: (h: { text: string; at: number[] }) => void;
+  const pending = eng.onSpeechEnd(second, new Promise((resolve) => { finish = resolve; }));
+  expect(seen).toMatchObject({ cuts: 1, sent: [], held: false });
+  finish({ text: "stop, another question", at: [] });
+  await pending;
+  expect(seen).toMatchObject({ cuts: 1, sent: ["stop, another question"], held: false });
+});
+
+it("echo-checked speech answers a pending permission without cancelling its run", async () => {
+  const { eng, seen } = overReply("speaking", { holdBargeIn: () => true, answersAsk: () => true });
+  Object.assign(eng.player, { hasPlaybackReference: true, matchesEcho: () => false });
+  eng.onSpeechStart();
+  for (let i = 0; i < 5; i++) eng.onFrame(frame, true);
+  expect(seen).toMatchObject({ cuts: 0, flushed: 1, held: false });
+  tts.heard = "yes";
+  await eng.onSpeechEnd(second);
+  expect(seen).toMatchObject({ cuts: 0, sent: ["yes"] });
+});
+
+it("an enabled side-talk gate still decides before echo-checked speech cancels a run", async () => {
+  const { eng, seen } = overReply();
+  Object.assign(eng.player, { hasPlaybackReference: true, matchesEcho: () => false });
+  await withSideTalk(true, async () => {
+    eng.onSpeechStart();
+    for (let i = 0; i < 5; i++) eng.onFrame(frame, true);
+    expect(seen).toMatchObject({ cuts: 0, held: true });
+    tts.heard = "did you feed the dog";
+    await eng.onSpeechEnd(second);
+  });
+  expect(seen).toMatchObject({ cuts: 0, held: false, sent: [] });
+});
 
 it("a cough or a backchannel over the reply pauses it, then goes on from there", async () => {
   for (const heard of ["", "(coughs)", "Mm-hmm.", "yeah, okay", "uh huh right"]) {

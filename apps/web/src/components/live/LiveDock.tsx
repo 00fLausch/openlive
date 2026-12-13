@@ -19,6 +19,7 @@ import { InCall } from "./InCall";
 import { PermissionPrompt } from "./AgentControls";
 import { ElicitationPrompt } from "./ElicitationPrompt";
 import { openliveBridge, setPanelCmdHandler } from "@/lib/live/panelBridge";
+import { toast } from "@/lib/toast";
 import { useHydrated } from "@/lib/useHydrated";
 
 // Hosts one live call: a full-page lobby before the call (self-preview, agent /
@@ -55,8 +56,17 @@ export function LiveDock({ chatId, onExit }: { chatId: string; onExit: () => voi
   usePtt(active, { pttDown, pttUp, pttCancel, sendNow });
 
   useEffect(() => { void refreshDevices(); }, [refreshDevices]);
+  // Subscribe directly so a burst of socket failures is collected even when React batches renders.
+  useEffect(() => {
+    const seen = new Set<string>();
+    return useLiveStore.subscribe(({ error }) => {
+      if (!error || seen.has(error)) return;
+      seen.add(error);
+      toast(error);
+    });
+  }, [chatId]);
   // Preload a resumed conversation's transcript from the saved store.
-  useEffect(() => { api.messages(chatId).then((m) => chatStore.preload(chatId, m as never)).catch(() => {}); }, [chatId]);
+  useEffect(() => { api.messages(chatId).then((m) => chatStore.preloadIfEmpty(chatId, m as never)).catch(() => {}); }, [chatId]);
   useEffect(() => () => stop(), [stop]);
 
   // Only warm up an agent that can actually start. Prewarming an uninstalled or
@@ -107,7 +117,7 @@ export function LiveDock({ chatId, onExit }: { chatId: string; onExit: () => voi
 
       {active && (
         <InCall chatId={chatId} phase={phase} muted={muted} cameraOn={cameraOn} screenOn={screenOn} pttDown={pttDown} pttUp={pttUp}
-          cameraStream={cameraStream} screenStream={screenStream} error={error}
+          cameraStream={cameraStream} screenStream={screenStream}
           toggleMute={toggleMute} toggleCamera={toggleCamera} toggleScreen={toggleScreen}
           setMic={(id) => void setMic(id)} setCam={setCam}
           getLevels={getLevels} getBands={getBands} onEnd={() => end()} sendNow={sendNow} sendAside={sendAside} notForYou={notForYou} />

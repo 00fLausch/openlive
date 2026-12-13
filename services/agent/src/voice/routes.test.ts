@@ -225,6 +225,29 @@ describe("POST /stt cancellation", () => {
   });
 });
 
+it("treats a Fluffy request interrupted before first audio as cancellation", async () => {
+  const { log } = await import("../log.js");
+  const errors = vi.spyOn(log, "error").mockImplementation(() => {});
+  vi.stubEnv("OPENLIVE_FLUFFY_KEY", "fts_test");
+  const started = vi.fn();
+  vi.stubGlobal("fetch", (_url: string, init: RequestInit) => new Promise<Response>((_, reject) => {
+    init.signal!.addEventListener("abort", () => reject(init.signal!.reason), { once: true });
+    started();
+  }));
+  try {
+    const stop = new AbortController();
+    const response = app.request("/tts", { method: "POST", body: JSON.stringify({ engine: "fluffy", text: "Hallo" }), signal: stop.signal });
+    await vi.waitFor(() => expect(started).toHaveBeenCalledOnce());
+    stop.abort();
+    expect((await response).status).toBe(499);
+    expect(errors).not.toHaveBeenCalled();
+  } finally {
+    errors.mockRestore();
+    vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
+  }
+});
+
 describe("POST /tts (native)", () => {
   it("validates engine, text, and voice before the install check", async () => {
     expect((await tts({ engine: "nope", text: "hi" })).status).toBe(400);

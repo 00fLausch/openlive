@@ -128,6 +128,7 @@ export function Composer({ ref, onSent }: { ref?: Ref<ComposerHandle>; onSent: (
     setText(""); setCommand(null); setImages([]); setNote(""); setForced(false); setSent(true);
     featureUsed("n_typed_msg");
     onSent();
+    if (window.matchMedia("(pointer: coarse)").matches) field.current?.blur();
   };
 
   const onKey = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {

@@ -722,9 +722,11 @@ export async function ttsStream(text: string, opts: TtsOpts | undefined, onChunk
     for (let attempt = 1; ; attempt++) {
       const stalled = new AbortController();
       let hung = false;
-      let timer = setTimeout(() => { hung = true; stalled.abort(new Error("the engine did not start")); }, TTS_START_MS);
+      // Fluffy may need to load its selected model before it can return audio.
+      const startMs = engine === "fluffy" ? 120_000 : TTS_START_MS;
+      let timer = setTimeout(() => { hung = true; stalled.abort(new Error("the engine did not start")); }, startMs);
       warmedAt.set(engine!, Date.now());
-      const stallIn = (why: string) => { clearTimeout(timer); timer = setTimeout(() => stalled.abort(new Error(why)), ttsStallMs(text)); };
+      const stallIn = (why: string) => { clearTimeout(timer); timer = setTimeout(() => stalled.abort(new Error(why)), engine === "fluffy" ? Math.max(30_000, ttsStallMs(text)) : ttsStallMs(text)); };
       try {
         const res = await fetch("/api/voice/tts", {
           method: "POST",

@@ -255,6 +255,10 @@ export class VoiceEngine {
   private announceTimer: ReturnType<typeof setTimeout> | undefined;
   // The segment in progress started as the agent's own voice through the speakers.
   private echo = false;
+  // A speaker leak can turn into real double-talk without a new VAD onset.
+  private checkingPlayback = false;
+  private clearFrames = 0;
+  private overlapSamples: number | null = null;
   // The segment in progress cut into the agent's reply: said to be acted on now.
   private barged = false;
   // Talk over the agent pauses its voice until the words say what it was: set
@@ -531,6 +535,8 @@ export class VoiceEngine {
   // ── user speech ─────────────────────────────────────────────────────────
   private onSpeechStart() {
     this.segment++;
+    this.checkingPlayback = false;
+    this.overlapSamples = null;
     this.voicedMs = 0;
     this.segGap = !this.agentSoundAt ? null : this.player.playing() ? 0 : (performance.now() - this.agentSoundAt) / 1000;
     this.who = null;
@@ -550,6 +556,14 @@ export class VoiceEngine {
     // counts as a turn, cuts the reply that leaks next, and the loop stutters.
     const tail = !this.tentative && this.agentSoundAt > 0 && performance.now() - this.agentSoundAt < ECHO_TAIL_MS;
     const speaking = this.phase === "speaking" || this.player.playing() || tail;
+    // Voice activity alone cannot distinguish a Bluetooth echo from an
+    // interruption. Require a short run of independent frames before pausing.
+    // The VAD and streaming pre-roll retain the start of the user's words.
+    if (speaking && !this.tentative && !this.ptt && this.player.hasPlaybackReference) {
+      this.echo = this.checkingPlayback = true;
+      this.clearFrames = 0;
+      return;
+    }
     const thinking = this.phase === "thinking";
     // Playback-aware gate: on SPEAKERS the browser's AEC leaks some of the agent's
     // own voice back into the mic. While agent audio is playing, require the mic's
@@ -585,6 +599,33 @@ export class VoiceEngine {
     this.h.onSpeechStart?.();
   }
 
+  private checkPlayback(frame: Float32Array, speech: boolean, rms: number) {
+    const match = this.player.matchesEcho(frame);
+    const gate = this.gate();
+    if (!speech || match || rms < gate || this.micRms < gate) {
+      this.clearFrames = 0;
+      return;
+    }
+    if (++this.clearFrames < 5) return;
+    this.checkingPlayback = false;
+    const holding = this.h.holdBargeIn?.();
+    const cut = !holding && (this.replyOpen || this.player.playing() || this.phase === "speaking");
+    if (holding) this.hush();
+    // Independent speech has already survived the echo check for 160 ms.
+    // Cancel now: merely holding the output left execution alive until STT
+    // finished, then resumed snippets of the old answer between interruptions.
+    // Explicit voiceprint / side-talk gates still need their own verdict.
+    else if (cut && (this.gating() || this.sideTalkMode() === "ignore")) this.pauseReply();
+    else if (cut) this.bargeIn();
+    // Discard any long echo prefix, preserving 320 ms of user onset. This
+    // frame will be fed to the recogniser by onFrame after the pre-roll.
+    this.overlapSamples = 5120;
+    this.voicedMs = (this.clearFrames - 1) * frame.length / 16;
+    this.probe = [];
+    this.hear(cut);
+    this.h.onSpeechStart?.();
+  }
+
   /** A segment of the user's to gather: its words, captions and phase. */
   private hear(barge: boolean) {
     this.echo = false;
@@ -595,7 +636,11 @@ export class VoiceEngine {
     this.syncAsr();
     this.uttEngine = activeSttEngine();
     this.streaming = !!this.asr?.live;
-    if (this.streaming) { this.asr!.reset(); this.asr!.send(this.ring.drain()); }
+    if (this.streaming) {
+      this.asr!.reset();
+      const pre = this.ring.drain();
+      this.asr!.send(this.overlapSamples === null ? pre : pre.subarray(-this.overlapSamples));
+    }
     this.setPhase("listening");
   }
 
@@ -622,6 +667,14 @@ export class VoiceEngine {
     this.floorAt = (this.floorAt + 1) % PRE_SPEECH_FRAMES;
     // Idle includes a voice the voiceprint ignored (echo), and no voice is room noise.
     if (this.phase === "idle" && !this.echo) this.noiseFloor = Math.min(0.03, this.noiseFloor + (rms - this.noiseFloor) * 0.05);
+    if (this.checkingPlayback) {
+      this.checkPlayback(frame, speech, rms);
+      if (this.checkingPlayback) {
+        if (this.asr) this.ring.push(frame);
+        return;
+      }
+    }
+    if (this.overlapSamples !== null) this.overlapSamples += frame.length;
     if (speech && (this.hearing || this.echo)) this.voicedMs += frame.length / 16;
     if (this.gating() && this.who !== "other" && this.passed < GATE_MS.length && (this.hearing || this.echo)) {
       this.probe.push(frame);
@@ -772,6 +825,9 @@ export class VoiceEngine {
   private async onSpeechEnd(audio: Float32Array, final?: Promise<Heard>, verdict?: Verdict, vadEnded = true, voiced = this.voicedMs, overReply = !!this.tentative) {
     const seg = this.segment;
     if (vadEnded) {
+      this.checkingPlayback = false;
+      if (this.overlapSamples !== null) audio = audio.subarray(-this.overlapSamples);
+      this.overlapSamples = null;
       if (this.echo) {
         this.echo = false;
         if (this.who === "other") void this.recheck(audio);
@@ -838,7 +894,10 @@ export class VoiceEngine {
         : false;
       const [heard, modelComplete, who, aside] = await Promise.all([
         transcript,
-        useTurnModel ? turnComplete(combined, turnCfg.threshold) : Promise.resolve(true),
+        useTurnModel ? turnComplete(combined, turnCfg.threshold).catch((error) => {
+          log.warn("live", "Turn detection failed; sending the recognized speech:", error);
+          return true;
+        }) : Promise.resolve(true),
         named,
         side,
       ]);
@@ -1309,7 +1368,7 @@ export class VoiceEngine {
       } finally {
         if (this.ttsAbort === abort) this.ttsAbort = null;
       }
-    }).catch((e) => { log.warn("live", "TTS failed:", e?.message ?? e); }).finally(() => this.synthing.delete(job));
+    }).catch((e) => { if (this.epoch === epoch) log.warn("live", "TTS failed:", e?.message ?? e); }).finally(() => this.synthing.delete(job));
     // An ask's question: once it is voiced, the reply waits on the user.
     if (this.replyOpen && this.h.holdBargeIn?.()) void this.ttsChain.then(() => this.waitDrainThenIdle(epoch));
   }
@@ -1389,6 +1448,9 @@ export class VoiceEngine {
 
   /** The segment ended without a verdict (a misfire, a mute, a new mic). */
   private segmentLost() {
+    if (this.checkingPlayback) this.echo = false;
+    this.checkingPlayback = false;
+    this.overlapSamples = null;
     this.segment++; // a voiceprint verdict still on its way finds no segment to act on
     this.hearing = false;
     if (this.tentative && !this.finalizing) this.resumeReply();

@@ -163,3 +163,17 @@ describe("editing and deleting", () => {
     expect(stored()).toEqual([]);
   });
 });
+
+describe("personality memory preference", () => {
+  it("can leave saved notes out of prompts without deleting them", async () => {
+    const { setSetting } = await import("@openlive/db");
+    await seed(["A retained fact"]);
+    try {
+      await setSetting("memoryEnabled", "0");
+      expect(notes.notesInUse()).toEqual([]);
+      expect(notes.readNotes()).toHaveLength(1);
+      await setSetting("memoryEnabled", "1");
+      expect(notes.notesInUse().map((n) => n.text)).toEqual(["A retained fact"]);
+    } finally { await setSetting("memoryEnabled", "1"); }
+  });
+});

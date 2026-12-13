@@ -37,23 +37,24 @@ export const ToolCallCard = memo(function ToolCallCard({ call, standalone }: { c
   const expanded = open ?? ((running && content.length > 0) || (!!standalone && content.some((c) => c.type === "diff")));
 
   const Icon = kindMeta(call.kind).icon;
-  const loc = call.locations[0];
+  // A generic working directory adds no information beside a command.
+  const loc = call.locations.find(({ path }) => basename(path).toLowerCase() !== "workspace");
 
   return (
     <div className="flex min-w-0 flex-col">
       <button type="button" onClick={() => hasBody && setOpen(!expanded)} aria-expanded={hasBody ? expanded : undefined}
         className={cn("flex min-h-7 w-full min-w-0 items-center gap-2 text-left text-label text-muted-foreground", hasBody ? "transition hover:text-foreground" : "cursor-default")}>
         <StatusIcon status={call.status} waiting={!!permission} Icon={Icon} />
-        <span className={cn("min-w-0 truncate", call.status === "failed" && "text-destructive")}>
+        <span className={cn("min-w-0 flex-1 whitespace-pre-wrap [overflow-wrap:anywhere]", call.status === "failed" && "text-destructive")}>
           {permission ? "Waiting for you: " : ""}{call.title}
         </span>
         {/* The file, unless the title already names it. */}
         {loc && !call.title.includes(basename(loc.path)) && (
-          <Tooltip label={`${loc.path}, ${isDesktop ? "click to reveal" : "click to copy"}`} className="min-w-0 shrink">
+          <Tooltip label={`${loc.path}, ${isDesktop ? "click to reveal" : "click to copy"}`} className="min-w-0 max-w-[35%] shrink">
             <span role="link" tabIndex={0}
               onClick={(e) => { e.stopPropagation(); openLocation(loc.path); }}
               onKeyDown={(e) => { if (e.key === "Enter") { e.stopPropagation(); openLocation(loc.path); } }}
-              className="cursor-pointer truncate font-mono text-caption text-faint transition hover:text-foreground">
+              className="cursor-pointer whitespace-normal [overflow-wrap:anywhere] font-mono text-caption text-faint transition hover:text-foreground">
               {basename(loc.path)}{loc.line != null ? `:${loc.line}` : ""}
             </span>
           </Tooltip>
@@ -66,7 +67,7 @@ export const ToolCallCard = memo(function ToolCallCard({ call, standalone }: { c
         <div className="flex flex-col gap-1.5 pb-1.5 pl-5.5 pt-0.5">
           {content.map((c, i) =>
             c.type === "text" ? (
-              <p key={i} className="whitespace-pre-wrap break-words text-label text-muted-foreground">{c.text}</p>
+              <p key={i} className="whitespace-pre-wrap [overflow-wrap:anywhere] text-label text-muted-foreground">{c.text}</p>
             ) : c.type === "diff" ? (
               <DiffView key={i} path={c.path} oldText={c.oldText} newText={c.newText} clipped={c.clipped} />
             ) : (
@@ -138,7 +139,7 @@ function RawDisclosure({ label, json }: { label: string; json: string }) {
         <ChevronRight className={cn("size-3 transition", show && "rotate-90")} />{label}
       </button>
       <Disclosure open={show}>
-        <pre className="openlive-scroll mt-1 max-h-48 overflow-auto rounded-lg bg-surface p-2 font-mono text-caption leading-relaxed text-muted-foreground">{pretty()}</pre>
+        <pre className="openlive-scroll mt-1 max-h-48 overflow-auto whitespace-pre-wrap [overflow-wrap:anywhere] rounded-lg bg-surface p-2 font-mono text-caption leading-relaxed text-muted-foreground">{pretty()}</pre>
       </Disclosure>
     </div>
   );

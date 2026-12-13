@@ -113,3 +113,15 @@ describe("wslDistro", () => {
     expect(getSetting("wslDistro")).toBe("Ubuntu");
   });
 });
+
+describe("personality persistence", () => {
+  it("stores and returns profiles and the memory setting without replacing other settings", async () => {
+    const profiles = JSON.stringify({ activeId: "a", profiles: [{ id: "a", name: "Ada" }] });
+    await put({ customInstructions: "Previous style", personalities: profiles, memoryEnabled: "0" });
+    const settings = await GET().json() as Record<string, string>;
+    expect(settings.personalities).toBe(profiles);
+    expect(settings.memoryEnabled).toBe("0");
+    expect(settings.customInstructions).toBe("Previous style");
+    await put({ memoryEnabled: "1" });
+  });
+});

@@ -1,6 +1,8 @@
-import type { Metadata } from "next";
+import { MobileViewport } from "./MobileViewport";
+import type { Metadata, Viewport } from "next";
 import { connection } from "next/server";
 import { chatExists, readUiState } from "@openlive/db";
+import localFont from "next/font/local";
 import { Geist, Geist_Mono } from "next/font/google";
 import { Providers } from "./providers";
 import { WindowControls } from "@/components/WindowControls";
@@ -10,6 +12,10 @@ import "./globals.css";
 // Bundled at BUILD time by next/font (self-hosted, no runtime fetch): the same
 // Geist files ship inside the app, so type renders identically on macOS and
 // Windows — the layout's spacing was designed around Geist metrics.
+const captionFont = localFont({
+  src: "./fonts/barlow-condensed-latin-500-normal.woff2",
+  weight: "500", display: "swap", variable: "--font-live-caption",
+});
 const geistSans = Geist({ subsets: ["latin", "cyrillic"], variable: "--font-geist-sans" });
 const geistMono = Geist_Mono({ subsets: ["latin", "cyrillic"], variable: "--font-geist-mono" });
 
@@ -33,22 +39,24 @@ function remembered() {
   return groups;
 }
 
+export const viewport: Viewport = {
+  width: "device-width", initialScale: 1, maximumScale: 1, userScalable: false,
+  viewportFit: "cover", interactiveWidget: "resizes-content",
+};
+
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   // Read per request, never at build: the first HTML is the view the person left.
   await connection();
   return (
-    <html lang="en" suppressHydrationWarning className={`${geistSans.variable} ${geistMono.variable}`}>
+    <html lang="en" suppressHydrationWarning className={`${geistSans.variable} ${geistMono.variable} ${captionFont.variable}`}>
       <head>
-        {/* The phone renders the page at its own width: without this meta the view
-            stays at desktop width, Chrome zooms out and zooms in on taps, and
-            panels anchored near a screen edge fall half off it. */}
-        <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
         {/* Before the first paint: the desktop shell says which look this window
             wears, so a glass window never flashes flat. lib/look.ts takes over. */}
         <script dangerouslySetInnerHTML={{ __html: BOOT_LOOK }} />
       </head>
       <body className="h-full antialiased">
         <Providers saved={remembered()}>{children}</Providers>
+        <MobileViewport />
         <Toasts />
         {/* Last in the body on purpose: Chromium builds the window's drag region in
             DOM order, so any later `-webkit-app-region: drag` header re-covers these

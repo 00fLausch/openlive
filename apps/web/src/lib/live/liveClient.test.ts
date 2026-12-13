@@ -56,6 +56,8 @@ it("numbers each turn and drops the reply to any turn but the latest", () => {
   expect(ws.sent.map((m) => m.turn)).toEqual([1, 2, 3]);
   expect(got).toEqual(["status", "text_delta", "flow:done"]);
   client.close();
+  server({ t: "sse", event: { type: "say", text: "late" }, turn: 3 });
+  expect(got).toEqual(["status", "text_delta", "flow:done"]);
 });
 
 // A cancelled turn's ask that crossed the next turn on the wire must not open a

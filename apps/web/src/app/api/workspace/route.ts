@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
-import { statSync } from "node:fs";
+import { mkdirSync, statSync } from "node:fs";
+import { PATHS } from "@openlive/db";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -8,6 +9,14 @@ export const dynamic = "force-dynamic";
 // directory)? The lobby gates Start on this — a deleted/renamed/typo'd folder
 // used to surface only as a confusing mid-call failure.
 export async function GET(req: Request) {
+  if (new URL(req.url).searchParams.get("default") === "1") {
+    try {
+      mkdirSync(PATHS.workspace, { recursive: true });
+      return NextResponse.json({ ok: true, path: PATHS.workspace });
+    } catch {
+      return NextResponse.json({ ok: false, reason: "unavailable" }, { status: 500 });
+    }
+  }
   const path = new URL(req.url).searchParams.get("path") ?? "";
   if (!path) return NextResponse.json({ ok: false, reason: "empty" });
   try {

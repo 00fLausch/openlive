@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef } from "react";
+import { progressSpeech } from "./progressSpeech";
 import { chatStore } from "@/lib/chatStore";
 import { api } from "@/lib/api";
 import { toast } from "@/lib/toast";
@@ -53,6 +54,19 @@ export function setConversationBind(chatId: string, agentId: AgentId | null) {
   useLiveStore.getState().set({ boundAgent: agentId });
   // A model picked for one agent means nothing to another.
   setChatPrefs(chatId, agentId === readBind(chatId) ? { bind: agentId ?? "" } : { bind: agentId ?? "", model: "" });
+}
+
+/** Manual changes start a separate conversation. History binds explicitly instead. */
+export function chooseAgent(chatId: string, agentId: AgentId | null) {
+  const ui = useUi.getState();
+  if (ui.activeChatId !== chatId) return;
+  if (ui.liveOpen && readBind(chatId) !== agentId) {
+    const cwd = readCwd(chatId);
+    ui.newConversation();
+    chatId = useUi.getState().activeChatId;
+    if (cwd) setConversationFolder(chatId, cwd);
+  }
+  setConversationBind(chatId, agentId);
 }
 
 const readCwd = (chatId: string): string => chatPrefsOf(chatId).cwd ?? "";
@@ -156,6 +170,9 @@ export function useLiveSession(chatId: string) {
   // stuck on). These block the second tap until the first settles.
   const camBusy = useRef(false);
   const screenBusy = useRef(false);
+  const interrupted = useRef(false);
+  const progress = useRef<ReturnType<typeof progressSpeech> | null>(null);
+  if (!progress.current) progress.current = progressSpeech(text => engine.current?.say(text));
   const assistantId = useRef<string | null>(null);
   const permReminder = useRef<ReturnType<typeof setTimeout> | null>(null); // spoken "30s left" nudge
   const turnStartedAt = useRef(0); // notify "finished" only for turns that took real time
@@ -235,6 +252,7 @@ export function useLiveSession(chatId: string) {
   // ── single teardown authority — releases EVERYTHING, always ───────────────
   const teardown = useCallback((endedBy: CallEndedBy = "other") => {
     if (tornDown.current) return;
+    progress.current?.reset();
     tornDown.current = true;
     // No Start, no call: leaving the lobby or a chat that never began reports nothing.
     if (fact.current.startedAt) {
@@ -260,7 +278,7 @@ export function useLiveSession(chatId: string) {
     // tab's lifetime so reopening Live is instant (no re-download / shader recompile).
     client.current = null; engine.current = null; camRef.current = null; screenRef.current = null;
     // Keep `error` so the user sees why it ended; start() clears it next time.
-    set({ active: false, phase: "off", downloading: false, downloadPct: 0, cameraOn: false, screenOn: false, muted: false, pttActive: false, cameraStream: null, screenStream: null, userCaption: "", userPartial: false, agentCaption: "", toolStatus: "", warming: false, permission: null, agentMeta: null, agentConnecting: false, todos: [], usage: null, terminals: {}, elicitation: null, typedQueue: [] });
+    set({ active: false, phase: "off", downloading: false, downloadPct: 0, cameraOn: false, screenOn: false, muted: false, pttActive: false, cameraStream: null, screenStream: null, sentSpeech: undefined, userCaption: "", userPartial: false, agentCaption: "", toolStatus: "", warming: false, permission: null, agentMeta: null, agentConnecting: false, todos: [], usage: null, terminals: {}, elicitation: null, typedQueue: [] });
   }, [chatId, set]);
   teardownRef.current = teardown;
 
@@ -296,6 +314,7 @@ export function useLiveSession(chatId: string) {
         const st = useLiveStore.getState(); client.current?.bind(st.boundAgent, st.boundCwd, readResume(chatId) || undefined);
       },
       onReconnecting: () => {
+        progress.current?.stop();
         if (linkUp) { linkUp = false; fact.current.linkDrops++; }
         set({ phase: "reconnecting" });
       },
@@ -385,6 +404,11 @@ export function useLiveSession(chatId: string) {
         }
       },
       onSse: (e) => {
+        if (e.type === "done" || e.type === "error" || e.type === "text_delta" || e.type === "tool_done" ||
+            (e.type === "acp_tool_update" && e.delta.status && !["pending", "in_progress"].includes(e.delta.status)) ||
+            (e.type === "acp_tool_call" && !["pending", "in_progress"].includes(e.call.status))) {
+          progress.current?.stop();
+        }
         // Also clear agentConnecting — a server-sent agent-start failure would
         // otherwise leave the lobby's "Connecting to <agent>…" selects stuck.
         if (e.type === "error") {
@@ -400,7 +424,7 @@ export function useLiveSession(chatId: string) {
         if (e.type === "status") { if (e.text === "ready") set({ warming: false }); return; }
         // Out-of-band spoken status/filler (long-work cues): voice it, never persist
         // or reveal it in the transcript — it isn't part of the reply.
-        if (e.type === "say") { engine.current?.say(e.text); return; }
+        if (e.type === "say") { if (!interrupted.current) progress.current?.say(e.text); return; }
         // Prose text drives the VOICE only; the chat transcript is filled word-by-word
         // as each chunk is spoken (onAgentText), NOT from the generated stream (which
         // races ahead) — so an interrupt leaves the panel showing only what was said.
@@ -598,6 +622,8 @@ export function useLiveSession(chatId: string) {
         // Barge-in: cancel the server turn AND drop the stale caption immediately,
         // so interrupting gives instant "I'm listening" feedback.
         onBargeIn: (spoken) => {
+          progress.current?.stop();
+          interrupted.current = true;
           fact.current.bargeIns++;
           client.current?.cancel(spoken);
           // Truncate the assistant node to what was actually spoken — the server
@@ -642,6 +668,7 @@ export function useLiveSession(chatId: string) {
       if (c.ready) { set({ phase: eng.currentPhase(), warming: false, error: undefined }); markReady(); } // already connected in the lobby
       await refreshDevices();
     } catch (e: any) {
+      if (tornDown.current) return;
       const denied = e?.name === "NotAllowedError" || e?.name === "SecurityError";
       fact.current.startResult = denied ? "mic_denied" : "start_failed";
       set({ error: denied ? `${MIC_COPY.noOpen}. ${MIC_COPY.noOpenDetail}` : `Couldn't start live mode: ${String(e?.message ?? e)}` });
@@ -716,7 +743,12 @@ export function useLiveSession(chatId: string) {
 
   // Reflect this conversation's saved agent + project folder in the store when it
   // opens, so the pre-call pickers show the right values before the call starts.
-  useEffect(() => { set({ boundAgent: readBind(chatId), boundCwd: readCwd(chatId), agentMeta: null }); }, [chatId, set]);
+  useEffect(() => {
+    perf.reset();
+    set({ boundAgent: readBind(chatId), boundCwd: readCwd(chatId), agentMeta: null,
+      usage: null, error: undefined, sentSpeech: undefined, userCaption: "", agentCaption: "", userPartial: false,
+      typedQueue: [], todos: [], terminals: {}, toolStatus: "", permission: null, elicitation: null });
+  }, [chatId, set]);
 
   // Push an agent OR folder change to the server whenever it flips during an active
   // call (the initial bind is also sent on socket open). Idle changes persist locally.
@@ -746,9 +778,12 @@ export function useLiveSession(chatId: string) {
     if (tornDown.current) return;
     if (typed) fact.current.typedTurns++;
     telemetry.track("onboarding_step", { step: "first_call_turn" });
+    progress.current?.reset();
+    interrupted.current = false;
     client.current?.userText(text, frames, wordsAt, speaker, aside, !!typed);
     turnStartedAt.current = Date.now();
-    set({ userCaption: "", userPartial: false, agentCaption: "" });
+    set({ userCaption: "", userPartial: false, agentCaption: "",
+      ...(!typed && !aside ? { sentSpeech: { text, at: performance.now() } } : {}) });
     if (assistantId.current) chatStore.liveFinish(chatId, assistantId.current);
     resetTranscript(); // new turn → the word reveal starts fresh (don't carry prior spoken text)
     assistantId.current = chatStore.liveUserTurn(chatId, text, wordsAt, speaker, judged, typed && { images: typed.map((i) => `data:${i.mime};base64,${i.data}`) });

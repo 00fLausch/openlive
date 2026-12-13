@@ -21,6 +21,21 @@ describe("fluffySpeak", () => {
     delete process.env.OPENLIVE_FLUFFY_KEY;
   });
 
+  it("carries split PCM16 samples across arbitrary HTTP chunks", async () => {
+    process.env.OPENLIVE_FLUFFY_KEY = "fts_test";
+    const source = new ReadableStream<Uint8Array>({
+      start(c) {
+        for (const part of [[0], [64, 0, 192, 0], [128], [1, 0]]) c.enqueue(new Uint8Array(part));
+        c.close();
+      },
+    });
+    vi.stubGlobal("fetch", async () => new Response(source));
+    const samples: number[] = [];
+    const job = fluffySpeak("Test", { onChunk: c => samples.push(...pcm16ToFloat32(c)) });
+    await job.started; await job.done;
+    expect(samples).toEqual([0.5, -0.5, -1, 1 / 32768]);
+  });
+
   it("falls back to the buffered endpoint when the format is not streamable", async () => {
     process.env.OPENLIVE_FLUFFY_KEY = "fts_test";
     const urls: string[] = [];

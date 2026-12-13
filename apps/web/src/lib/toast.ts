@@ -33,6 +33,15 @@ export const useToasts = create<ToastState>((set, get) => {
   return {
     toasts: [],
     push: (text, kind = "error", undo) => {
+      // Merge simultaneous failures in place. Keep the first timeout, even on a retry loop.
+      const current = get().toasts.find((t) => t.kind === "error" && !t.undoable);
+      if (kind === "error" && !undo && current) {
+        const lines = current.text.split("\n");
+        if (!lines.includes(text) && lines.length < 3) {
+          set((s) => ({ toasts: s.toasts.map((t) => t === current ? { ...t, text: [...lines, text].join("\n") } : t) }));
+        }
+        return current.id;
+      }
       const id = nextId++;
       if (undo) undos.set(id, undo);
       const kept = [...get().toasts.filter((t) => t.text !== text), { id, text, kind, undoable: !!undo }].slice(-3);

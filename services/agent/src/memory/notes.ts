@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
-import { getMemory, updateMemory } from "@openlive/db";
+import { getMemory, getSetting, updateMemory } from "@openlive/db";
 import { cleanNote, noteCost, noteKey, NOTES_BUDGET_CHARS, NOTES_MAX, type MemoryWire } from "@openlive/shared";
 
 // The notes behind the `remember` tool: one JSON array in memory.json, oldest
@@ -38,7 +38,7 @@ export function budgeted(notes: readonly Note[]): { inUse: Note[]; used: number 
   return { inUse: notes.slice(from), used };
 }
 
-export const notesInUse = (): Note[] => budgeted(readNotes()).inUse;
+export const notesInUse = (): Note[] => getSetting("memoryEnabled") === "0" ? [] : budgeted(readNotes()).inUse;
 
 export function memoryWire(notes: readonly Note[] = readNotes()): MemoryWire {
   const { inUse, used } = budgeted(notes);

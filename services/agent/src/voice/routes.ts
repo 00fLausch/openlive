@@ -303,21 +303,26 @@ async function fluffyTts(body: { text?: string; speed?: number; lang?: string; v
   const voice = body.voice?.trim() || undefined;
 
   let out!: ReadableStreamDefaultController<Uint8Array>;
-  const audio = new ReadableStream<Uint8Array>({ start: (ctrl) => { out = ctrl; }, cancel: () => job.cancel() });
+  let cancelled = false;
+  const audio = new ReadableStream<Uint8Array>({
+    start: (ctrl) => { out = ctrl; },
+    cancel: () => { cancelled = true; job.cancel(); },
+  });
   const job = fluffySpeak(text, {
     lang, speed, voice, signal,
     onChunk: (pcm16) => { try { out.enqueue(pcmBytes(pcm16ToFloat32(pcm16))); } catch { /* client gone */ } },
   });
-  if (signal.aborted) job.cancel();
-  else signal.addEventListener("abort", job.cancel, { once: true });
+  // fluffySpeak already forwards the request signal. Interrupting a reply
+  // intentionally cancels synthesis, including before the first byte.
   job.done.then(() => { try { out.close(); } catch { /* closed */ } }, (err) => {
-    log.error("voice", "fluffy tts:", err);
+    if (!signal.aborted && !cancelled) log.error("voice", "fluffy tts:", err);
     try { out.error(err); } catch { /* closed */ }
   });
   try {
     const sampleRate = await job.started;
     return new Response(audio, { headers: { "Content-Type": "application/octet-stream", "x-sample-rate": String(sampleRate) } });
   } catch (err) {
+    if (signal.aborted) return new Response(null, { status: 499 });
     return Response.json({ error: String((err as Error)?.message ?? err) }, { status: 502 });
   }
 }

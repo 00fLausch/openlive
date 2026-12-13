@@ -2,7 +2,7 @@
 
 import { useRef } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Folder, ChevronDown, Cpu, SlidersHorizontal, FolderOpen, Gauge } from "lucide-react";
+import { Folder, Cpu, SlidersHorizontal, FolderOpen, Gauge } from "lucide-react";
 import { BUILTIN_PROVIDERS } from "@openlive/harness/registry";
 import { allowedEfforts } from "@openlive/harness/types";
 import { useLiveStore } from "@/lib/live/liveStore";
@@ -29,16 +29,16 @@ function PillMenu({ icon: Icon, label, title, items, current, onPick, footer }: 
   const menuRef = useRef<HTMLDivElement>(null);
   const { open, mounted, requestClose, toggle } = useMenu(ref, menuRef);
   return (
-    <div ref={ref} className={cn("relative min-w-0", noDrag)}>
+    <div ref={ref} className={cn("relative min-w-0 shrink-0", noDrag)}>
       <Tooltip label={title} className="flex max-w-full">
         <button onClick={toggle} aria-label={`${title}: ${label}`} aria-haspopup="menu" aria-expanded={open}
           className={cn(pill, "min-w-0")}>
           <Icon aria-hidden className="size-3.5 shrink-0 text-muted-foreground" /> <span data-chip-label className="min-w-0 truncate">{label}</span>
-          <ChevronDown aria-hidden className={cn("size-3 shrink-0 text-muted-foreground transition", open && "rotate-180")} />
+
         </button>
       </Tooltip>
       {mounted && (
-        <div ref={menuRef} role="menu" aria-label={title} className={cn("absolute right-0 z-overlay mt-1.5 w-64 max-w-[calc(100vw-2rem)] overflow-hidden", menuPanel)}>
+        <div ref={menuRef} role="menu" aria-label={title} className={cn("absolute right-0 z-overlay mt-1.5 w-64 max-w-[calc(100vw-2rem)] overflow-hidden max-sm:fixed max-sm:inset-x-4 max-sm:top-[var(--topbar-menu-top,6rem)] max-sm:mt-0 max-sm:w-auto max-sm:max-w-none", menuPanel)}>
           <div className={menuLabel}>{title}</div>
           <div className="openlive-scroll max-h-64 overflow-y-auto">
             {items.map((it) => (
@@ -98,7 +98,7 @@ export function AgentBar() {
   const mode = agentMeta.modes.find((m) => m.id === agentMeta.currentModeId);
 
   return (
-    <div className={cn("flex min-w-0 items-center gap-1.5", noDrag)}>
+    <div className={cn("flex shrink-0 items-center gap-1.5", noDrag)}>
       {agentMeta.models.length > 1 && (
         <PillMenu icon={Cpu} title="Model" label={model?.name ?? "Model"} items={agentMeta.models.map((m) => ({ id: m.id, label: m.name }))}
           current={agentMeta.currentModelId} onPick={setConversationModel} />
@@ -108,7 +108,7 @@ export function AgentBar() {
           current={agentMeta.currentModeId} onPick={setConversationMode} />
       )}
       {agentMeta.resumeAcrossRestart === false && (
-        <Tooltip label="This session works live, but this agent can't reopen it in its own CLI after it closes (an agent limitation, not OpenLive)." className="ml-0.5 shrink-0">
+        <Tooltip label="This session works live, but this agent can't reopen it in its own CLI after it closes (an agent limitation, not OpenLive)." className="ml-0.5 shrink-0 max-sm:hidden">
           <span className="rounded-md bg-foreground/10 px-1.5 py-0.5 text-micro font-medium text-muted-foreground">live only</span>
         </Tooltip>
       )}
@@ -141,7 +141,7 @@ export function ApiBar() {
   const next = <p className="px-2.5 pb-0.5 pt-1.5 text-caption text-faint">Applies from the next reply</p>;
 
   return (
-    <div className={cn("flex min-w-0 items-center gap-1.5", noDrag)}>
+    <div className={cn("flex shrink-0 items-center gap-1.5", noDrag)}>
       <PillMenu icon={Cpu} title="Model" label={model?.display_name ?? (picked || running || "Recommended")}
         items={[{ id: "", label: "Recommended" }, ...models.map((m) => ({ id: m.id, label: m.display_name }))]}
         current={picked} onPick={(id) => save.mutate({ liveModel: id })} footer={next} />

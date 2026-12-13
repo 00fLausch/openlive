@@ -43,7 +43,7 @@ function ToastCard({ t }: { t: Toast }) {
       {t.kind === "error"
         ? <AlertCircle className="size-4 shrink-0 text-danger" />
         : <Info className="size-4 shrink-0 text-accent" />}
-      <p className="min-w-0 flex-1 break-words text-label leading-snug text-foreground">{t.text}</p>
+      <p className="min-w-0 max-h-[30dvh] flex-1 overflow-y-auto whitespace-pre-line break-words text-label leading-snug text-foreground">{t.text}</p>
       {t.undoable && (
         <Button variant="accent" size="sm" onClick={() => undo(t.id)}>
           Undo

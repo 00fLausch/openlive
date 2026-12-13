@@ -20,7 +20,7 @@ import { ModelQuickPick } from "./ModelQuickPick";
 import { AgentQuickPick, agentLabel } from "./AgentControls";
 import { Section, Field, Picker, AutoControl, ThinkNote, THINK_HINT, HowItRuns, SwitchField } from "./SetupControls";
 import { agentSummary, optLabel, switchValues } from "@/lib/live/howItRuns";
-import { setConversationBind, setConversationFolder, setConversationModel, setConversationMode, setConversationOption, recentFolders, cachedAgentMeta } from "@/lib/live/useLiveSession";
+import { chooseAgent, setConversationFolder, setConversationModel, setConversationMode, setConversationOption, recentFolders, cachedAgentMeta } from "@/lib/live/useLiveSession";
 import { useUi } from "@/lib/uiStore";
 import { useApiModeChoice } from "@/lib/live/useApiModeChoice";
 import { animateAll, EXIT, FADE, GENTLE, useMotionTokens } from "@/lib/motion";
@@ -51,6 +51,25 @@ export function Lobby(props: LobbyProps) {
     downloadPct, downloadLoaded, downloadTotal, downloadModels, refreshDevices, onDownload, onStart, onOpenSettings, onExit } = props;
   const boundAgent = useLiveStore((s) => s.boundAgent);
   const boundCwd = useLiveStore((s) => s.boundCwd);
+  const activeChatId = useUi((s) => s.activeChatId);
+  const choosingFolder = useRef(false);
+  useEffect(() => { choosingFolder.current = false; }, [activeChatId]);
+  const { data: defaultFolder } = useQuery({
+    queryKey: ["agent-default-workspace"],
+    enabled: !!boundAgent && !!activeChatId && !boundCwd,
+    queryFn: async () => {
+      const settings = await api.settings();
+      if (settings.agentCwd?.trim()) return settings.agentCwd.trim();
+      const response = await fetch("/api/workspace?default=1");
+      if (!response.ok) throw new Error("Default workspace unavailable");
+      const result = await response.json() as { path: string };
+      return result.path;
+    },
+  });
+  useEffect(() => {
+    if (boundAgent && activeChatId && defaultFolder && !choosingFolder.current && !useLiveStore.getState().boundCwd)
+      setConversationFolder(activeChatId, defaultFolder);
+  }, [boundAgent, activeChatId, defaultFolder]);
   // Only the in-browser models slow down without WebGPU; native engines and a
   // cloned voice run on the agent's CPU either way.
   const voice = loadPipelineConfig();
@@ -181,7 +200,7 @@ export function Lobby(props: LobbyProps) {
       <p className="break-words text-label font-medium text-foreground">No API key for {provDef.name}. Paste one to start.</p>
       <ProviderKeyField kind={provDef.id} />
       {keyless && (
-        <Button variant="ghost" size="sm" className="self-start" onClick={() => setConversationBind(chatId, keyless.id as AgentId)}>
+        <Button variant="ghost" size="sm" className="self-start" onClick={() => chooseAgent(chatId, keyless.id as AgentId)}>
           Or talk to {keyless.label}, no key needed
         </Button>
       )}
@@ -283,13 +302,13 @@ export function Lobby(props: LobbyProps) {
 
           {/* project folder — front and center (it gates Start for a coding agent) */}
           <div className="text-left" data-tour="folder">
-            <WorkspaceField cwd={boundCwd} name={agentLabel(boundAgent)} required={!!boundAgent} />
+            <WorkspaceField cwd={boundCwd} name={agentLabel(boundAgent)} required={!!boundAgent} onChangeFolder={() => { choosingFolder.current = true; }} />
           </div>
 
           <div className="flex flex-col items-center gap-3 pt-3 text-center">
             {cta}
             {missingRows}
-            {error && <p role="alert" className={cn(notice("danger"), "max-w-sm")}>{error}</p>}
+
           </div>
         </div>
       </main>
@@ -330,8 +349,10 @@ async function pickFolder(chatId: string) {
 // Compact project-folder picker: a label row with Browse on the right, recent
 // folders as one-line chips beneath. REQUIRED for a coding agent (its file-access
 // scope); optional for the built-in assistant.
-function WorkspaceField({ cwd, name, required }: { cwd: string; name: string; required?: boolean }) {
+function WorkspaceField({ cwd, name, required, onChangeFolder }: { cwd: string; name: string; required?: boolean; onChangeFolder: () => void }) {
   const chatId = useUi((s) => s.activeChatId);
+  const [path, setPath] = useState("");
+  const applyPath = () => { const value = path.trim(); if (chatId && value) setConversationFolder(chatId, value); };
   const recents = recentFolders().slice(0, 3).filter((f) => f !== cwd);
   const b = bridge;
   return (
@@ -351,7 +372,7 @@ function WorkspaceField({ cwd, name, required }: { cwd: string; name: string; re
         <div className="flex min-h-control-lg items-center gap-2.5 rounded-lg bg-secondary pl-3 pr-1.5 shadow-rim">
           <Folder className="size-4 shrink-0 text-muted-foreground" aria-hidden />
           <Tooltip label={cwd} truncated className="min-w-0 flex-1"><span className="truncate font-mono text-label text-foreground">{cwd}</span></Tooltip>
-          <Button variant="ghost" size="sm" onClick={() => setConversationFolder(chatId, "")}>Change</Button>
+          <Button variant="ghost" size="sm" onClick={() => { onChangeFolder(); setConversationFolder(chatId, ""); }}>Change</Button>
         </div>
       ) : (
         <>
@@ -370,8 +391,11 @@ function WorkspaceField({ cwd, name, required }: { cwd: string; name: string; re
             </div>
           )}
           {!b && (
-            <Input placeholder="/path/to/your/project" spellCheck={false} aria-label="Project folder path" className="w-full font-mono text-label"
-              onKeyDown={(e) => { if (e.key === "Enter") { const v = (e.target as HTMLInputElement).value.trim(); if (v) setConversationFolder(chatId, v); } }} />
+            <div className="flex w-full items-center gap-2">
+              <Input placeholder="Pfad zum Projektordner" spellCheck={false} aria-label="Project folder path" className="min-w-0 flex-1 font-mono text-label"
+                value={path} onChange={(e) => setPath(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") applyPath(); }} />
+              <Button variant="secondary" size="sm" onClick={applyPath} disabled={!path.trim()}>Übernehmen</Button>
+            </div>
           )}
         </>
       )}

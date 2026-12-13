@@ -4,29 +4,29 @@
 // if the gate breaks, mid-work commentary leaks into speech.
 import { expect, test, vi } from "vitest";
 import type { SseEvent } from "@openlive/shared";
-import { wrapEmitWithNarration, createCommentaryGate } from "./narrator.ts";
+import { createNarrationChoices, wrapEmitWithNarration, createCommentaryGate } from "./narrator.ts";
 
-function harness() {
+function harness(pick = createNarrationChoices()) {
   const out: SseEvent[] = [];
   const ac = new AbortController();
-  const emit = wrapEmitWithNarration(async (e) => { out.push(e); }, ac.signal);
+  const emit = wrapEmitWithNarration(async (e) => { out.push(e); }, ac.signal, pick);
   // Status lines ride the out-of-band `say` channel now — never text_delta.
   const narrated = () => out.filter((e) => e.type === "say");
   return { out, ac, emit, narrated };
 }
 
-test("narrates a silent slow tool once, using the plan when present", async () => {
+test("narrates a silent slow tool in German even when the plan is in English", async () => {
   vi.useFakeTimers();
   const { emit, narrated } = harness();
   await emit({ type: "todos", items: [{ text: "Read the config", done: true }, { text: "Fix the parser", done: false }] });
   await emit({ type: "tool_start", id: "1", tool: "Edit · /repo/src/parser.ts" });
   await vi.advanceTimersByTimeAsync(1600);
   expect(narrated()).toHaveLength(1);
-  expect((narrated()[0] as { text: string }).text).toBe("Step 2 of 2 — Fix the parser.");
+  expect(["Moment, ich schau mal nach.", "Das schau ich mir mal genauer an.", "Sekunde, da schau ich mal nach.", "Ich prüf das mal"]).toContain((narrated()[0] as { text: string }).text);
   vi.useRealTimers();
 });
 
-test("status line is a clean per-kind phrase — NEVER the raw tool title", async () => {
+test("status line is a clean random opening — NEVER the raw tool title", async () => {
   vi.useFakeTimers();
   const out: SseEvent[] = [];
   const ac = new AbortController();
@@ -35,8 +35,69 @@ test("status line is a clean per-kind phrase — NEVER the raw tool title", asyn
   await emit({ type: "acp_tool_call", call: { id: "1", kind: "execute", title: "sed -n '1,80p' build | head -80", status: "in_progress", locations: [], content: [] } as never });
   await vi.advanceTimersByTimeAsync(1600);
   const said = out.filter((e) => e.type === "say").map((e) => (e as { text: string }).text);
-  expect(said).toEqual(["Running a command."]);
+  expect(said).toHaveLength(1);
+  expect(["Moment, ich schau mal nach.", "Das schau ich mir mal genauer an.", "Sekunde, da schau ich mal nach.", "Ich prüf das mal"]).toContain(said[0]);
   vi.useRealTimers();
+});
+
+test("separate turns exhaust the openings and follow-ups without repeating across refills", async () => {
+  vi.useFakeTimers();
+  const random = vi.spyOn(Math, "random").mockReturnValue(0);
+  try {
+    const pick = createNarrationChoices();
+    const openings: string[] = [], followUps: string[] = [];
+    for (let i = 0; i < 16; i++) {
+      const { emit, narrated, ac } = harness(pick);
+      await emit({ type: "tool_start", id: "long", tool: "wait" });
+      await vi.advanceTimersByTimeAsync(9500);
+      const lines = narrated().map(e => (e as { text: string }).text);
+      expect(lines).toHaveLength(2);
+      openings.push(lines[0]!);
+      followUps.push(lines[1]!);
+      ac.abort();
+    }
+    for (let i = 0; i < openings.length; i += 4) expect(new Set(openings.slice(i, i + 4)).size).toBe(4);
+    expect(new Set(followUps.slice(0, 15)).size).toBe(15);
+    for (const lines of [openings, followUps]) expect(lines.some((line, i) => line === lines[i - 1])).toBe(false);
+  } finally { random.mockRestore(); vi.useRealTimers(); }
+});
+
+test("one long tool gets an opening then different follow-ups, and completion silences it", async () => {
+  vi.useFakeTimers();
+  const random = vi.spyOn(Math, "random").mockReturnValue(0);
+  try {
+    const { emit, narrated } = harness();
+    await emit({ type: "tool_start", id: "long", tool: "wait" });
+    await vi.advanceTimersByTimeAsync(1500);
+    await vi.advanceTimersByTimeAsync(16000);
+    expect(narrated().map((e) => (e as { text: string }).text)).toEqual([
+      "Moment, ich schau mal nach.", "Ein kleinen Moment noch.", "Ich hab’s gleich.",
+    ]);
+    await emit({ type: "tool_done", id: "long" });
+    await vi.advanceTimersByTimeAsync(20000);
+    expect(narrated()).toHaveLength(3);
+  } finally { random.mockRestore(); vi.useRealTimers(); }
+});
+
+test("a short completed tool, terminal ACP update and run end leave no stale narration", async () => {
+  vi.useFakeTimers();
+  try {
+    const a = harness();
+    await a.emit({ type: "tool_start", id: "short", tool: "read" });
+    await a.emit({ type: "tool_done", id: "short" });
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(a.narrated()).toHaveLength(0);
+    const b = harness();
+    await b.emit({ type: "acp_tool_call", call: { id: "acp", kind: "read", title: "read", status: "in_progress", locations: [], content: [] } });
+    await b.emit({ type: "acp_tool_update", delta: { id: "acp", status: "completed" } });
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(b.narrated()).toHaveLength(0);
+    const c = harness();
+    await c.emit({ type: "tool_start", id: "run", tool: "read" });
+    await c.emit({ type: "done" });
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(c.narrated()).toHaveLength(0);
+  } finally { vi.useRealTimers(); }
 });
 
 test("agent text since tool start suppresses narration; abort kills it", async () => {

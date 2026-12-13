@@ -84,6 +84,7 @@ export const SETTINGS_INDEX: SettingsEntry[] = [
 
   { label: "Language", keywords: `${LANGUAGE_WORDS} speak reply multilingual translate`, tab: "voice", anchor: "set-voice-language" },
   { label: "Voice", keywords: "speaker who speaks answers preview sample listen female male accent american british pick", tab: "voice", anchor: "set-voice-voice" },
+  { label: "Personalities", keywords: "personality profiles persona", tab: "voice", anchor: "set-voice-personality" },
   { label: "Speaking speed", keywords: "rate tts fast slow", tab: "voice", anchor: "set-voice-speaking" },
   { label: "Wait before answering", keywords: "pace turn patient even quick relaxed balanced snappy end of turn interrupt cut off", tab: "voice", anchor: "set-voice-wait" },
   { label: "Listening sounds", keywords: "experimental backchannel backchannels mm-hmm uh-huh yeah listener active listening cue pause", tab: "voice", anchor: "set-voice-listening-sounds" },

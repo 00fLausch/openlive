@@ -1,11 +1,13 @@
+import { createNarrationChoices } from "@openlive/shared/speech/progress";
+export { createNarrationChoices } from "@openlive/shared/speech/progress";
 import type { Emit } from "../capabilities/types.js";
 import type { SseEvent } from "@openlive/shared";
 
 // Spoken progress for a voice turn — kept CLEAN and agent-agnostic. Two pieces:
 //
 //   1. wrapEmitWithNarration — long tool runs are dead air in a voice call, so this
-//      voices ONE short status line ("Still reading through the files.", "Step 2 of
-//      4 — …") when a tool has run a while and nothing else is being said. It rides
+//      voices a random opening and distinct short follow-ups when tools keep
+//      running and nothing else is being said. It rides
 //      the out-of-band `say` channel: the client VOICES it but never writes it to the
 //      transcript, and it NEVER speaks a raw tool title / shell command (the old bug).
 //
@@ -15,62 +17,63 @@ import type { SseEvent } from "@openlive/shared";
 //      mid-work commentary between tool calls to the (unspoken) reasoning channel —
 //      so speech is just what's intended, for every agent, not a play-by-play.
 //
-// Guards on the status line: fires 1.5s into a tool call, only if no reply text has
-// streamed since that tool started, at most 4 lines a turn, at least 8s apart, never
-// after abort.
+// Guards: first fires 1.5s into a tool call, only if no reply text has streamed
+// since that tool started, at most 4 lines a turn, at least 8s apart. Completion,
+// reply text, errors and abort stop any waiting timer.
 
 const ARM_MS = 1500;
 const MIN_GAP_MS = 8000;
 const MAX_LINES = 4;
 
-// ACP tool-call kind → a clean, spoken status line. Mirrors the client's KIND_META
-// verbs but phrased as a standalone "still working" cue. Never the raw command.
-const KIND_LINE: Record<string, string> = {
-  read: "Still reading through the files.",
-  edit: "Making some changes.",
-  delete: "Cleaning a few files up.",
-  move: "Moving some files around.",
-  search: "Still searching.",
-  execute: "Running a command.",
-  think: "Still thinking it through.",
-  fetch: "Looking that up.",
-  other: "Still working on it.",
-};
-
 /** Narration is ON unless the user explicitly turned it off ("0"). The legacy
  *  values ("" = never touched, "1" = explicitly on) both mean enabled. */
 export const narrationEnabled = (v: string | undefined | null): boolean => v !== "0";
 
-export function wrapEmitWithNarration(emit: Emit, signal: AbortSignal): Emit {
-  let todos: { text: string; done: boolean }[] = [];
+const choices = createNarrationChoices();
+
+export function wrapEmitWithNarration(emit: Emit, signal: AbortSignal, pick = choices): Emit {
   let textSinceToolStart = false;
-  let lastLineAt = 0;
+  let lastLineAt = -Infinity;
   let lines = 0;
   let timer: ReturnType<typeof setTimeout> | undefined;
+  let ended = false;
+  const active = new Set<string>();
+  const used = new Set<string>();
 
-  const line = (kind?: string): string => {
-    // A live plan reads best as "where are we" — speak the next open step.
-    const undone = todos.findIndex((t) => !t.done);
-    if (undone >= 0) return `Step ${undone + 1} of ${todos.length} — ${todos[undone]!.text.replace(/\.$/, "")}.`;
-    return KIND_LINE[kind ?? "other"] ?? "Still working on it.";
+  const arm = () => {
+    clearTimeout(timer);
+    if (signal.aborted || ended || textSinceToolStart || !active.size || lines >= MAX_LINES) return;
+    timer = setTimeout(() => {
+      if (signal.aborted || ended || textSinceToolStart || !active.size) return;
+      const text = lines === 0 ? pick.opening() : pick.followUp(used);
+      lines++; lastLineAt = Date.now();
+      // Out-of-band speech never enters the transcript. A single long tool
+      // also gets follow-ups; tool completion, answer text and abort stop them.
+      void emit({ type: "say", text });
+      arm();
+    }, Math.max(ARM_MS, MIN_GAP_MS - (Date.now() - lastLineAt)));
+    if (typeof timer.unref === "function") timer.unref();
   };
+  signal.addEventListener("abort", () => { clearTimeout(timer); active.clear(); }, { once: true });
 
   return async (e) => {
     if (e.type === "text_delta") { textSinceToolStart = true; clearTimeout(timer); }
-    if (e.type === "todos") todos = e.items;
     // Legacy tool_start (built-in brain) and rich acp_tool_call both arm the timer.
     if (e.type === "tool_start" || e.type === "acp_tool_call") {
       textSinceToolStart = false;
       clearTimeout(timer);
-      const kind = e.type === "acp_tool_call" ? e.call.kind : undefined;
-      timer = setTimeout(() => {
-        if (signal.aborted || textSinceToolStart || lines >= MAX_LINES || Date.now() - lastLineAt < MIN_GAP_MS) return;
-        lines++; lastLineAt = Date.now();
-        // `say`: voiced out-of-band by the client, NEVER folded into the reply.
-        void emit({ type: "say", text: line(kind) });
-      }, ARM_MS);
-      if (typeof timer.unref === "function") timer.unref();
+      if (e.type === "tool_start") active.add(e.id);
+      else if (e.call.status === "pending" || e.call.status === "in_progress") active.add(e.call.id);
+      else active.delete(e.call.id);
+      arm();
     }
+    if (e.type === "tool_done") { active.delete(e.id); if (!active.size) clearTimeout(timer); }
+    if (e.type === "acp_tool_update" && e.delta.status) {
+      if (e.delta.status === "pending" || e.delta.status === "in_progress") active.add(e.delta.id);
+      else active.delete(e.delta.id);
+      if (!active.size) clearTimeout(timer);
+    }
+    if (e.type === "done" || e.type === "error") { ended = true; active.clear(); clearTimeout(timer); }
     await emit(e);
   };
 }

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
+import styles from "./OpenLiveOrb.module.css";
 import { createWaveOrb, micGate, voiceBands, WAVE_ORB_RADIUS, type WaveOrb, type WaveOrbState } from "@/lib/waveOrb";
 
 // The OpenLive mark: a glass orb with a spectral wave inside (lib/waveOrb). ONE
@@ -27,7 +28,7 @@ export function OpenLiveOrb({ phase = "mark", getLevels, getBands, size = 240, p
   const voice = listening || phase === "speaking";
 
   useEffect(() => {
-    const o = createWaveOrb(canvas.current!, { state: phase, still: !animated });
+    const o = createWaveOrb(canvas.current!, { state: phase, still: !animated, supersample: true });
     orb.current = o;
     return () => { o.destroy(); orb.current = null; };
     // The live phase is applied by the effect below; recreating on it would restart the wave.
@@ -51,7 +52,7 @@ export function OpenLiveOrb({ phase = "mark", getLevels, getBands, size = 240, p
       last = now;
       // The mic's raw level carries the room, which the gate takes out of its
       // bands, so with bands to read it would undo the gate.
-      orb.current?.setBands(voiceBands(b && (listening ? gate(b.mic, dt) : b.agent), listening && b ? 0 : level));
+      orb.current?.setBands(voiceBands(b && (listening ? gate(b.mic, dt) : b.agent), listening && b ? 0 : level), l ? level : undefined);
       raf = requestAnimationFrame(read);
     };
     raf = requestAnimationFrame(read);
@@ -62,7 +63,7 @@ export function OpenLiveOrb({ phase = "mark", getLevels, getBands, size = 240, p
   // margin keeps the layout footprint at exactly `size`.
   const box = size / WAVE_ORB_RADIUS;
   return (
-    <canvas ref={canvas} aria-hidden
+    <canvas ref={canvas} aria-hidden className={animated && !paused && size >= 64 ? styles.float : undefined}
       style={{ display: "block", width: box, height: box, margin: (size - box) / 2, pointerEvents: "none", flexShrink: 0 }} />
   );
 }

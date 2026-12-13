@@ -46,6 +46,7 @@ const CSP = [
 ].join("; ");
 
 const config: NextConfig = {
+  devIndicators: false,
   // Self-contained server output for the Electron desktop build.
   output: "standalone",
   // The phone reaches the dev server through Tailscale Serve; Next blocks dev
