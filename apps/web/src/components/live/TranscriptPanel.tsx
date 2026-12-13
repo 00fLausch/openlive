@@ -327,7 +327,7 @@ function AnswerText({ text, writing }: { text: string; writing: boolean }) {
   const { line, finishing } = useLetterFade(text, false, writing);
   return writing || finishing
     ? <div className="whitespace-pre-wrap text-body text-foreground"><span ref={line} /></div>
-    : <><MarkdownText text={text} /><CopyButton text={text} /></>;
+    : <><MarkdownText text={text} /><CopyButton text={text} placement="answer" /></>;
 }
 
 // Memoized: during the word-by-word voice reveal only ONE message object changes
@@ -378,7 +378,7 @@ const Message = memo(function Message({ msg, fresh, streaming, onSendAside, onNo
         if (part.kind === "acp_tool") return <ToolCallCard key={part.call.id} call={part.call} standalone />;
         const writing = live || (revealing && i === msg.parts.length - 1);
         return (
-          <div data-copy-block key={i} className="min-w-0 w-fit max-w-full text-foreground">
+          <div data-copy-block key={i} className="min-w-0 w-fit max-w-full pl-[calc(1.24*var(--text-label))] pr-4 text-foreground">
             <AnswerText text={part.text} writing={writing} />
           </div>
         );
@@ -396,7 +396,7 @@ function ReasoningRow({ text, live }: { text: string; live: boolean }) {
         <SweepLabel text="Reasoning" active={live} tone="reasoning" expanded={expanded} />
       </button>
       <Disclosure open={expanded}>
-        <div data-copy-block className="min-w-0 w-fit max-w-full pb-1 pl-5 text-muted-foreground">{live ? <div className="whitespace-pre-wrap text-label">{text}</div> : <><MarkdownText text={text} muted /><CopyButton text={text} label="Copy reasoning" /></>}</div>
+        <div data-copy-block className="min-w-0 w-fit max-w-full pb-1 pl-5 text-muted-foreground">{live ? <div className="whitespace-pre-wrap text-label">{text}</div> : <><MarkdownText text={text} muted /><CopyButton text={text} label="Copy reasoning" placement="reasoning" /></>}</div>
       </Disclosure>
     </div>
   );
@@ -418,7 +418,7 @@ function ToolRow({ part }: { part: Extract<Part, { kind: "tool" }> }) {
       <span className={cn("shrink-0", failed && "text-destructive")}>{part.done ? m.label : `${m.active}…`}</span>
       {failed && <span className="shrink-0 text-micro text-destructive">failed</span>}
       {part.summary && <span className="min-w-0 flex-[1_1_12rem] whitespace-pre-wrap font-mono text-caption text-faint [overflow-wrap:anywhere]">{part.summary}</span>}
-      {part.summary && <CopyButton text={part.summary} label="Copy tool details" className="self-end text-faint" />}
+      {part.summary && <CopyButton text={part.summary} label="Copy tool details" />}
     </div>
   );
 }

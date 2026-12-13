@@ -85,7 +85,7 @@ export const ToolCallCard = memo(function ToolCallCard({ call, standalone }: { c
 
   return (
     <div className="flex min-w-0 flex-col">
-      <div data-copy-block>
+      <div data-copy-block className="pr-9">
       <button type="button" onClick={() => hasBody && setOpen(!expanded)} aria-expanded={hasBody ? expanded : undefined}
         className={cn("flex min-h-7 w-full min-w-0 items-center gap-2 text-left text-label text-muted-foreground", hasBody ? "transition hover:text-foreground" : "cursor-default")}>
         <StatusIcon status={call.status} waiting={!!permission} Icon={Icon} />
@@ -107,7 +107,7 @@ export const ToolCallCard = memo(function ToolCallCard({ call, standalone }: { c
         {hasBody && <ChevronRight aria-hidden className={cn("ml-auto size-3.5 shrink-0 transition-transform motion-reduce:transition-none", expanded && "rotate-90")} />}
       </button>
 
-      <CopyButton text={call.title} label="Copy tool title" className="text-muted-foreground" />
+      <CopyButton text={call.title} label="Copy tool title" />
       </div>
       <Disclosure open={expanded}>
         <div className="flex flex-col gap-1.5 pb-1.5 pl-5.5 pt-0.5">
@@ -178,7 +178,7 @@ function RawDisclosure({ label, json }: { label: string; json: string }) {
       <Disclosure open={show}>
         <div data-copy-block>
         <pre className="openlive-scroll mt-1 max-h-48 overflow-auto whitespace-pre-wrap [overflow-wrap:anywhere] rounded-lg bg-surface p-2 font-mono text-caption leading-relaxed text-muted-foreground">{pretty()}</pre>
-        <CopyButton text={pretty()} label="Copy input" className="text-muted-foreground" />
+        <CopyButton text={pretty()} label="Copy input" />
         </div>
       </Disclosure>
     </div>

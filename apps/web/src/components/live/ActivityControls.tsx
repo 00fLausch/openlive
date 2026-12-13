@@ -79,7 +79,7 @@ export function UserBubble({ text, className, children, displayText }: { text: s
   const reduce = useReducedMotion();
   const shape = cn("relative whitespace-pre-wrap rounded-xl rounded-br-md px-3 py-1.5 text-body [overflow-wrap:anywhere]", className);
   return (
-    <div className={cn("relative max-w-[85%]", text.trim() && "mb-4")}>
+    <div className="relative max-w-[85%]">
       <div className={shape}>
         {children}{displayText ?? text}
       </div>
@@ -123,8 +123,8 @@ function liftCopy(source: HTMLElement, reduced: boolean) {
   animation.onfinish = animation.oncancel = () => echo.remove();
 }
 
-export function CopyButton({ text, label = "Copy message", className, onCopied }: {
-  text: string | (() => string); label?: string; className?: string; onCopied?: () => void;
+export function CopyButton({ text, label = "Copy message", placement = "corner", onCopied }: {
+  text: string | (() => string); label?: string; placement?: "corner" | "answer" | "reasoning"; onCopied?: () => void;
 }) {
   const reduced = useReducedMotion();
   if (useContext(InsideTerminal) || (typeof text === "string" && !text.trim())) return null;
@@ -141,14 +141,18 @@ export function CopyButton({ text, label = "Copy message", className, onCopied }
     else if (source?.isConnected) liftCopy(source, !!reduced);
   }
 
-  if (onCopied) return (
-    <button type="button" aria-label={label} onClick={copy}
-      className="absolute top-full right-0 grid size-4 place-items-center text-muted-foreground after:absolute after:-inset-2 hover:text-foreground">
-      <Copy aria-hidden className="size-[7px]" />
+  if (placement === "corner") return (
+    <button data-copy-control type="button" aria-label={label} onClick={copy}
+      className="absolute bottom-0 right-0 size-9 max-h-full max-w-full rounded-sm bg-transparent focus-visible:outline-2" />
+  );
+  if (placement === "answer") return (
+    <button data-copy-control type="button" aria-label={label} onClick={copy}
+      className="absolute bottom-0 right-0 grid h-5 w-4 place-items-center text-inherit opacity-80 after:absolute after:-inset-y-1 after:-right-2 after:left-0 hover:opacity-100">
+      <Copy aria-hidden className="size-[9px]" />
     </button>
   );
   return (
-    <Tooltip label={label} className={cn("ml-auto flex w-fit leading-none", className)}>
+    <Tooltip label={label} className="ml-auto flex w-fit leading-none">
       <button data-copy-control type="button" aria-label={label} onClick={copy}
         className="relative grid size-3 place-items-center text-inherit opacity-80 transition after:absolute after:-inset-2.5 hover:opacity-100">
         <Copy aria-hidden className="size-[9px]" />
@@ -174,7 +178,7 @@ export function CommandRow({ command, running, status, children, copyAll }: {
         <div data-copy-block className="min-w-0 pb-1 pl-5 text-muted-foreground">
           <pre className="whitespace-pre-wrap font-mono text-caption [overflow-wrap:anywhere]">{command}</pre>
           <InsideTerminal.Provider value>{children}</InsideTerminal.Provider>
-          <CopyButton text={copyAll ?? command} label="Copy entire terminal" className="mt-0.5" />
+          <CopyButton text={copyAll ?? command} label="Copy entire terminal" />
         </div>
       </Disclosure>
     </div>

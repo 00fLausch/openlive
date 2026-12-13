@@ -564,6 +564,7 @@ html.look-switching::view-transition-new(root) { animation-name: look-in; }
 /* ─── Scrollbars ──────────────────────────────────────────────────────────── */
 /* Markdown inside the transcript (agent replies). Tailwind preflight strips
    list/heading/paragraph styling — restore a compact, chat-scaled subset. */
+[data-copy-block] { position: relative; }
 .ol-md > :first-child { margin-top: 0; }
 .ol-md > :last-child { margin-bottom: 0; }
 .ol-md p { margin: 0.4em 0; white-space: pre-wrap; }

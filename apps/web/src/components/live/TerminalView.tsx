@@ -18,7 +18,7 @@ export const TerminalView = memo(function TerminalView({ terminalId, snapshotOut
   const running = live !== undefined && live.exitCode === undefined;
 
   return (
-    <div className="overflow-hidden rounded-lg bg-surface shadow-xs">
+    <div data-copy-block className="overflow-hidden rounded-lg bg-surface shadow-xs">
       {truncated && <div className="border-b border-border/60 px-2.5 py-1 text-caption text-faint">Earlier output truncated</div>}
       <pre className=" whitespace-pre-wrap [overflow-wrap:anywhere] p-2.5 font-mono text-caption leading-relaxed text-foreground">
         {output || (running ? "…" : "")}
