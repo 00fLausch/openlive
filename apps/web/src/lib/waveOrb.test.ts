@@ -36,10 +36,10 @@ describe("wave orb colour", () => {
     }
     const [r, g, b] = body("listening");
     expect(g).toBeGreaterThan(r! * 2);
-    expect(b).toBeGreaterThan(r! * 2);
+    expect(g).toBeGreaterThan(b!);
     const [tr, tg, tb] = body("thinking");
-    expect(tb).toBeGreaterThan(tg!);
     expect(tr).toBeGreaterThan(tg!);
+    expect(tg).toBeGreaterThan(tb!);
   });
 });
 

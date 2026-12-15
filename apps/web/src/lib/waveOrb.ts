@@ -506,7 +506,7 @@ const BASE: Record<Key, number> = { speed: 0.82, contourDeform: 0, zoom: 0.36, w
   amp: 1, envW: 0.9, braid: 0, core: 1, pulse: 0, sweep: 0, ripple: 0, breathe: 0, stutter: 0, audio: 0, lift: 0, hum: 0 };
 const CALM = { speed: 0.246, zoom: 0.3384, warp: 1.664, ridgeAmt: 0.24, exposure: 1.36 };
 const SPEAKING = { speed: 1, exposure: 2.1, edgeGlow: 0.4, amp: 1.15, audio: 1.25,
-  colors: ["#94EDFF", "#5789D8", "#C398FF", "#46599B", "#FFF9FA", "#7EC9FD"] };
+  colors: ["#E4D0FF", "#AE82FF", "#9668F5", "#4A3399", "#FBF7FF", "#A87BFF"] };
 const IDLE = { ...CALM, speed: 0.12, amp: 0.8, breathe: 1 };
 const LISTENING = { speed: 0.14, warp: 1.4, ridgeAmt: 0.45, exposure: 1.8, edgeGlow: 0.3, amp: 0.5, breathe: 0.6, audio: 2.4, lift: 1 };
 const THINKING = { speed: 1.35, edgeGlow: 0.25, braid: 1, pulse: 1 };
@@ -526,9 +526,9 @@ export const WAVE_ORB_STATES = {
   reconnecting: { speed: 0.5, warp: 1.8, ridgeAmt: 0.3, exposure: 1.05, amp: 0.6, envW: 1.2, ripple: 0.4, stutter: 1,
     colors: ["#8C9AB8", "#6A7FA6", "#7C86A8", "#56628A", "#C0C8D8", "#56628A"] },
   listening: { ...LISTENING,
-    colors: ["#AEFFE8", "#5EE5CA", "#46CCBE", "#267BA1", "#F2FFFC", "#43C6BE"] },
+    colors: ["#C9FFB5", "#7BEA78", "#45D46A", "#227A55", "#F3FFF1", "#4FD87A"] },
   thinking: { ...THINKING,
-    colors: ["#FFD86B", "#F0A24A", "#C77DFF", "#8E6CFF", "#FFF3DE", "#F0A24A"] },
+    colors: ["#FFE0A3", "#FFB13D", "#FF8A1F", "#B85514", "#FFF6E6", "#FF9E2C"] },
   speaking: SPEAKING,
   acting: { speed: 0.9, edgeGlow: 0.3, amp: 0.95, envW: 0.75, sweep: 1,
     colors: ["#FFB199", "#FF7A6B", "#FF5CB8", "#D94BFF", "#FFF0EC", "#FF6B8A"] },
@@ -561,7 +561,7 @@ export const srgb = (c: number) => (c <= 0.0031308 ? c * 12.92 : 1.055 * c ** (1
 const COAT_COLORS: Record<WaveOrbState, string> = {
   mark: "#BDABFF", off: "#A4ACBB", idle: "#FFF4E4",
   connecting: "#A6CEFF", loading: "#A6CEFF", reconnecting: "#B6C5D8",
-  listening: "#79ECD1", thinking: "#FFC378", speaking: "#BCA2FF",
+  listening: "#79E888", thinking: "#FFA23A", speaking: "#B48CFF",
   acting: "#FF9FB5", error: "#F08B86", dictateIdle: "#D2DDA9",
   dictateListening: "#C1EF68", dictateProcessing: "#E3EE86",
 };
