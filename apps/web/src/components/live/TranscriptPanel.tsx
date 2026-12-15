@@ -18,6 +18,7 @@ import { Disclosure, Button, SidePanelHeader, sidePanel, Tooltip } from "@/compo
 import { ToolGlyph } from "./ToolGlyph";
 import { ToolCallCard } from "./ToolCallCard";
 import { Composer, type ComposerHandle } from "./Composer";
+import { activeStep, groupTurnParts, workStart, workSummary, type WorkPart } from "@/lib/live/chatActivity";
 
 // The running conversation, beside the orb. Assistant turns render as they
 // happened — a collapsible "work" block (reasoning + tools, interleaved) followed
@@ -371,14 +372,15 @@ const Message = memo(function Message({ msg, fresh, streaming, onSendAside, onNo
   return (
     <div className={cn("ol-cv flex min-w-0 flex-col gap-0.5", rise)}>
       <SweepLabel text="Thinking…" active={streaming && !msg.parts.length} tone="thinking" transient />
-      {msg.parts.map((part, i) => {
-        const live = streaming && i === msg.parts.length - 1;
-        if (part.kind === "reasoning") return <ReasoningRow key={i} text={part.text} live={live} />;
-        if (part.kind === "tool") return <ToolRow key={i} part={part} />;
-        if (part.kind === "acp_tool") return <ToolCallCard key={part.call.id} call={part.call} standalone />;
-        const writing = live || (revealing && i === msg.parts.length - 1);
+      {groupTurnParts(msg.parts).map((block, i) => {
+        if (block.kind === "work") {
+          return <WorkGroup key={`work-${i}`} parts={block.parts} streaming={streaming} endedAt={msg.done ? msg.endedAt : undefined} />;
+        }
+        const part = block.part;
+        const live = streaming && part === msg.parts[msg.parts.length - 1];
+        const writing = live || (revealing && part === msg.parts[msg.parts.length - 1]);
         return (
-          <div data-copy-block key={i} className="min-w-0 w-fit max-w-full pl-[calc(1.24*var(--text-label))] pr-4 text-foreground">
+          <div data-copy-block key={`text-${i}`} className="min-w-0 w-fit max-w-full pl-[calc(1.24*var(--text-label))] pr-4 text-foreground">
             <AnswerText text={part.text} writing={writing} />
           </div>
         );
@@ -386,6 +388,60 @@ const Message = memo(function Message({ msg, fresh, streaming, onSendAside, onNo
     </div>
   );
 });
+
+/** All quiet work of one turn under a single collapsible point. Folded, it
+ *  names the step that is running (or what the finished work did); while
+ *  reasoning streams, a small live bubble beside it shows the text rolling so
+ *  the reader can follow along, and closes by itself when that step ends. */
+function WorkGroup({ parts, streaming, endedAt }: { parts: WorkPart[]; streaming: boolean; endedAt?: number }) {
+  const [expanded, setExpanded] = useState(false);
+  const active = streaming ? activeStep(parts, streaming) : null;
+  const hasTools = parts.some((p) => p.kind !== "reasoning");
+  const tone = hasTools ? "terminal" : "reasoning";
+  const last = parts[parts.length - 1];
+  const label = active ? active.label : workSummary(parts, workStart(parts), endedAt);
+  return (
+    <div className="flex min-w-0 flex-col">
+      <button type="button" onClick={() => setExpanded((v) => !v)} aria-expanded={expanded}
+        className="flex min-h-7 w-full min-w-0 items-center gap-1.5 text-left text-label text-muted-foreground transition hover:text-foreground">
+        <SweepLabel text={label} active={!!active} tone={active?.tone ?? tone} expanded={expanded} />
+      </button>
+      <LiveBubble text={active?.kind === "reasoning" ? active.text : null} />
+      <Disclosure open={expanded}>
+        <div className="flex min-w-0 flex-col gap-0.5 pb-1 pl-1">
+          {parts.map((part, i) => {
+            if (part.kind === "reasoning") return <ReasoningRow key={i} text={part.text} live={!!active && active.kind === "reasoning" && part === last} />;
+            if (part.kind === "tool") return <ToolRow key={part.id ?? i} part={part} />;
+            return <ToolCallCard key={part.call.id} call={part.call} standalone={part.call.kind === "edit" || part.call.kind === "delete" || part.call.kind === "move"} />;
+          })}
+        </div>
+      </Disclosure>
+    </div>
+  );
+}
+
+/** Five lines at a time of the reasoning being written right now; follows the
+ *  tail while it grows and slips away on its own when the reasoning is done. */
+function LiveBubble({ text }: { text: string | null }) {
+  const box = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const el = box.current;
+    if (el) el.scrollTop = el.scrollHeight;
+  }, [text]);
+  return (
+    <AnimatePresence initial={false}>
+      {text != null && (
+        <motion.div key="live-reasoning" initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }} exit={{ opacity: 0, height: 0 }}
+          transition={{ duration: 0.22, ease: [0.23, 1, 0.32, 1] }} className="overflow-hidden pl-1">
+          <div ref={box} aria-live="off"
+            className="openlive-scroll my-1 max-h-[7.5em] overflow-y-auto whitespace-pre-wrap rounded-xl border border-hairline bg-card/60 px-3 py-1.5 text-label leading-[1.5] text-muted-foreground shadow-xs [overflow-wrap:anywhere]">
+            {text}
+          </div>
+        </motion.div>
+      )}
+    </AnimatePresence>
+  );
+}
 
 function ReasoningRow({ text, live }: { text: string; live: boolean }) {
   const [expanded, setOpen] = useState(false);
