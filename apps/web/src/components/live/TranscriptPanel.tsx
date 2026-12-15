@@ -420,8 +420,9 @@ function WorkGroup({ parts, streaming, endedAt }: { parts: WorkPart[]; streaming
   );
 }
 
-/** Five lines at a time of the reasoning being written right now; follows the
- *  tail while it grows and slips away on its own when the reasoning is done. */
+/** Eight lines at a time of the reasoning being written right now, quiet grey on
+ *  a faint window; follows the tail while it grows and slips away on its own
+ *  when the reasoning is done. */
 function LiveBubble({ text }: { text: string | null }) {
   const box = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
@@ -434,7 +435,7 @@ function LiveBubble({ text }: { text: string | null }) {
         <motion.div key="live-reasoning" initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }} exit={{ opacity: 0, height: 0 }}
           transition={{ duration: 0.22, ease: [0.23, 1, 0.32, 1] }} className="overflow-hidden pl-1">
           <div ref={box} aria-live="off"
-            className="openlive-scroll my-1 max-h-[7.5em] overflow-y-auto whitespace-pre-wrap rounded-xl border border-hairline bg-card/60 px-3 py-1.5 text-label leading-[1.5] text-muted-foreground shadow-xs [overflow-wrap:anywhere]">
+            className="openlive-scroll my-1 max-h-[12em] overflow-y-auto whitespace-pre-wrap rounded-xl border border-hairline bg-card/30 px-3 py-1.5 text-label leading-[1.5] text-faint shadow-xs [overflow-wrap:anywhere]">
             {text}
           </div>
         </motion.div>
