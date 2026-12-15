@@ -176,8 +176,8 @@ function ToolNotice() {
 }
 
 export function Caption({ compact = false }: { compact?: boolean }) {
-  return <div className={cn("flex w-full max-w-xl shrink-0 flex-col items-center gap-1 px-4 text-center antialiased",
-    !compact && "mt-[clamp(1.25rem,5cqh,3.25rem)] [@container_stage_(max-height:28rem)]:mt-2")}>
+  return <div className={cn("flex w-full shrink-0 flex-col items-center gap-1 px-4 text-center antialiased",
+    compact ? "max-w-xl" : "mt-[clamp(2rem,8cqh,4.5rem)] max-w-[min(26rem,84%)] [@container_stage_(max-height:28rem)]:mt-3")}>
     <div style={{ fontFamily: "var(--font-live-caption), sans-serif" }}
       className={cn("relative w-full overflow-hidden font-medium tracking-normal text-foreground",
         compact ? "h-[5.25rem] text-[1.32rem] leading-7" : "h-[6.75rem] text-[1.75rem] leading-9")}>
