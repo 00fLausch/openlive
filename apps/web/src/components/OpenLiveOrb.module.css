@@ -1,10 +1,13 @@
 .float {
   animation: drift 7.5s ease-in-out infinite;
+  transform-origin: 50% 52%;
+  will-change: transform;
 }
 
 @keyframes drift {
-  0%, 100% { transform: translateY(2px); }
-  50% { transform: translateY(-4px); }
+  0%, 100% { transform: translateY(2px) scale(0.975); }
+  38% { transform: translateY(-5px) scale(1.045); }
+  62% { transform: translateY(-4px) scale(1.02); }
 }
 
 @media (prefers-reduced-motion: reduce) {
