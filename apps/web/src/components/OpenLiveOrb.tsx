@@ -62,8 +62,11 @@ export function OpenLiveOrb({ phase = "mark", getLevels, getBands, size = 240, p
   // The canvas is wider than the ball to leave room for its glow; the negative
   // margin keeps the layout footprint at exactly `size`.
   const box = size / WAVE_ORB_RADIUS;
+  const floating = animated && !paused && size >= 64;
+  const leaning = phase === "listening" || phase === "thinking" || phase === "speaking" || phase === "acting"
+    || phase === "dictateListening" || phase === "dictateProcessing";
   return (
-    <canvas ref={canvas} aria-hidden className={animated && !paused && size >= 64 ? styles.float : undefined}
+    <canvas ref={canvas} aria-hidden className={[floating && styles.float, leaning && styles.near].filter(Boolean).join(" ") || undefined}
       style={{ display: "block", width: box, height: box, margin: (size - box) / 2, pointerEvents: "none", flexShrink: 0 }} />
   );
 }
