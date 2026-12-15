@@ -11,6 +11,9 @@ import { agreeToDownload, declineDownload, downloadAsk, onDownloadAsk } from "@/
 
 import { useUi } from "@/lib/uiStore";
 import { featureUsed } from "@/lib/featureUse";
+import { useChat } from "@/lib/chatStore";
+import { activeStep } from "@/lib/live/chatActivity";
+import { SweepLabel } from "./ActivityControls";
 import { Orb } from "./Orb";
 import { CameraPiP } from "./CameraPiP";
 import { ScreenTile } from "./ScreenTile";
@@ -135,6 +138,7 @@ export function InCall(props: InCallProps) {
               <div ref={orbBox} className="flex min-h-0 w-[13.75rem] max-w-full shrink grow-0 basis-[13.75rem] items-center justify-center">
                 {orbSize > 0 && <Orb phase={phase} getLevels={getLevels} getBands={getBands} size={orbSize} />}
               </div>
+              <StageActivity chatId={chatId} thinking={phase === "thinking"} />
               <Caption />
               <div className="mt-1 min-h-[1.875rem] shrink-0"><HoldToSend sendNow={sendNow} /></div>
             </div>
@@ -270,6 +274,24 @@ function ControlWithMenu({ on, icon, label, keys, onClick, danger, devices, acti
           ))}
         </div>
       )}
+    </div>
+  );
+}
+
+/** The step the agent is working on right now (reasoning, a tool), shown under the
+ *  orb as one sweeping line. Empty and zero-height when nothing is running, so the
+ *  stage does not jump. Falls back to "Thinking" while the agent has not yet
+ *  produced any step. */
+function StageActivity({ chatId, thinking }: { chatId: string; thinking: boolean }) {
+  const msgs = useChat(chatId);
+  const last = msgs[msgs.length - 1];
+  const step = last && last.role === "assistant" && !last.done ? activeStep(last.parts, true) : null;
+  const text = step ? step.label : thinking ? "Thinking" : "";
+  if (!text) return null;
+  const tone = step ? step.tone : "thinking";
+  return (
+    <div role="status" className="mt-3 flex h-7 w-full max-w-[min(26rem,84%)] shrink-0 items-center justify-center px-4 text-label text-muted-foreground">
+      <SweepLabel key={tone} text={text} active tone={tone} />
     </div>
   );
 }
