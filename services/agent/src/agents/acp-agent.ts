@@ -171,6 +171,7 @@ export class AcpAgent implements Agent {
   private stampsMessages = false;
   private neverStamps = false;
   private unstamped: string[] = [];
+  private inflightPrompt: Promise<void> | null = null; // the session/prompt request still settling
   private replaying = false;      // inside a session/load: fold updates into the replay buffer
   private replay: ReplayMessage[] = []; // prior turns recovered from session/load replay
   private turnTools = new Map<string, ToolCallState>(); // this turn's tool calls, by id (cleared per turn)
@@ -823,7 +824,14 @@ export class AcpAgent implements Agent {
   }
 
   private async prompt(prompt: ContentBlock[], emit: Emit, signal: AbortSignal): Promise<void> {
-    if (!this.conn) return;
+    if (!this.conn || signal.aborted) return;
+    // A barge-in lets go of the session turn as soon as it aborts, while the
+    // agent may still be settling the cancelled prompt. Sending the next prompt
+    // into that gap makes agents answer "a task is already running": wait for
+    // the previous request to settle (bounded, so a hung agent still recovers).
+    const previous = this.inflightPrompt;
+    if (previous) await Promise.race([previous.catch(() => {}), new Promise((r) => setTimeout(r, 5000))]);
+    if (!this.conn || signal.aborted) return;
     this.turnEmit = emit;
     const onAbort = () => {
       void this.conn?.notify(methods.agent.session.cancel, { sessionId: this.sessionId }).catch(() => {});
@@ -836,7 +844,10 @@ export class AcpAgent implements Agent {
       // Awaiting the prompt also waits out a barge-in: after we send session/cancel
       // the agent still resolves this with stopReason "cancelled" (per spec), so the
       // turn is fully settled before the finally drains the next utterance.
-      const res = await this.conn.request(methods.agent.session.prompt, { sessionId: this.sessionId, prompt });
+      const request = this.conn.request(methods.agent.session.prompt, { sessionId: this.sessionId, prompt });
+      this.inflightPrompt = request.then(() => {}, () => {});
+      let res: Awaited<typeof request>;
+      try { res = await request; } finally { this.inflightPrompt = null; }
       switch (res.stopReason) {
         case "refusal": await emit({ type: "error", message: `${labelFor(this.id)} refused this request.`, code: "agent_refused" }); break;
         case "max_tokens": await emit({ type: "text_delta", text: " …(I hit the response length limit — say “continue” to keep going.)" }); break;
