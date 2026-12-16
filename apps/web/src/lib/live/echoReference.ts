@@ -6,10 +6,10 @@ const WINDOW = 2 * FRAME;
 // Bluetooth sinks delay playback by up to a few hundred ms on top of the
 // browser's own output latency; 1.6 s covers them without a huge search.
 const HISTORY = Math.round(1.6 * RATE) + WINDOW;
-// Most of the mic signal must be explained by playback. A loose correlation
-// (0.55) also matched double-talk with a clearly audible independent speaker,
-// keeping the old answer alive while the user tried to interrupt it.
-const ECHO_CORRELATION = 0.8;
+// Most of the mic signal must be explained by playback. 0.7 still lets clearly
+// audible double-talk through as an interruption (the test case sits near 0.63)
+// but tolerates the colouring a phone speaker and Bluetooth add to its own echo.
+const ECHO_CORRELATION = 0.7;
 
 export class EchoReference {
   private parts: { start: number; samples: Float32Array }[] = [];
