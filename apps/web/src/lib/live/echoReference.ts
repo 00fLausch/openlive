@@ -3,7 +3,9 @@
 const RATE = 4000;
 const FRAME = 128; // 32 ms of 16 kHz Silero input, reduced 4:1
 const WINDOW = 2 * FRAME;
-const HISTORY = Math.round(0.8 * RATE) + WINDOW;
+// Bluetooth sinks delay playback by up to a few hundred ms on top of the
+// browser's own output latency; 1.6 s covers them without a huge search.
+const HISTORY = Math.round(1.6 * RATE) + WINDOW;
 // Most of the mic signal must be explained by playback. A loose correlation
 // (0.55) also matched double-talk with a clearly audible independent speaker,
 // keeping the old answer alive while the user tried to interrupt it.

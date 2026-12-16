@@ -44,6 +44,9 @@ export interface InCallProps {
   pttUp: () => void;
 }
 
+/** The orb is drawn at this size (px, = its 13.75rem box) and scaled down to fit. */
+const ORB_BASE = 220;
+
 export function InCall(props: InCallProps) {
   const { chatId, phase, muted, cameraOn, screenOn, cameraStream, screenStream,
     toggleMute, toggleCamera, toggleScreen, setMic, setCam, getLevels, getBands, onEnd, sendNow, sendAside, notForYou, pttDown, pttUp } = props;
@@ -135,8 +138,14 @@ export function InCall(props: InCallProps) {
           {/* Only the orb box shrinks; once it is gone the rest scrolls here, so it never reaches the dock. */}
           {!sharing && (
             <div className="openlive-scroll flex min-h-0 w-full flex-1 flex-col items-center justify-center-safe overflow-y-auto pt-[clamp(0px,calc(30cqh-110px),120px)]">
-              <div ref={orbBox} className="flex min-h-0 w-[13.75rem] max-w-full shrink grow-0 basis-[13.75rem] items-center justify-center">
-                {orbSize > 0 && <Orb phase={phase} getLevels={getLevels} getBands={getBands} size={orbSize} />}
+              <div ref={orbBox} className="relative flex min-h-0 w-[13.75rem] max-w-full shrink grow-0 basis-[13.75rem] items-center justify-center">
+                {orbSize > 0 && (
+                  <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
+                    <div style={{ scale: Math.min(1, orbSize / ORB_BASE), transition: t.reduce ? undefined : "scale 520ms cubic-bezier(0.22,0.68,0.32,1)" }}>
+                      <StageOrb chatId={chatId} phase={phase} getLevels={getLevels} getBands={getBands} size={ORB_BASE} />
+                    </div>
+                  </div>
+                )}
               </div>
               <Caption />
               <div className="mt-1 min-h-[1.875rem] shrink-0"><HoldToSend sendNow={sendNow} /></div>
@@ -294,4 +303,14 @@ function StageActivity({ chatId, thinking }: { chatId: string; thinking: boolean
       {text && <SweepLabel key={tone} text={text} active tone={tone} />}
     </div>
   );
+}
+
+/** The call orb. While the agent runs a tool it shows the "acting" look instead of
+ *  "thinking", so what it is doing is visible without reading the activity line. */
+function StageOrb({ chatId, phase, ...rest }: { chatId: string; phase: LivePhase } & Omit<React.ComponentProps<typeof Orb>, "phase">) {
+  const msgs = useChat(chatId);
+  const last = msgs[msgs.length - 1];
+  const step = last && last.role === "assistant" && !last.done ? activeStep(last.parts, true) : null;
+  const acting = step?.tone === "terminal";
+  return <Orb phase={phase === "thinking" && acting ? "acting" : phase} {...rest} />;
 }

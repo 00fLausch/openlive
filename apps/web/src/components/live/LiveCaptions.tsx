@@ -146,35 +146,6 @@ function AgentLines({ compact }: { compact: boolean }) {
   </>;
 }
 
-function ToolNotice() {
-  const reduce = useReducedMotion();
-  const [notice, setNotice] = useState<{ text: string; at: number } | null>(null);
-  useEffect(() => {
-    let timer: number;
-    const show = (text: string) => {
-      if (!text) return;
-      clearTimeout(timer);
-      setNotice({ text, at: performance.now() });
-      timer = window.setTimeout(() => setNotice(null), 2550);
-    };
-    show(useLiveStore.getState().toolStatus);
-    const off = useLiveStore.subscribe((s, prev) => {
-      if (s.toolStatus !== prev.toolStatus) show(s.toolStatus);
-    });
-    return () => { off(); clearTimeout(timer); };
-  }, []);
-  return <div role="status" className="flex h-9 w-full shrink-0 items-center justify-center">
-    <AnimatePresence mode="wait">
-      {notice && <motion.div key={notice.at} initial={{ opacity: 0, y: reduce ? 0 : 4 }} animate={{ opacity: 1, y: 0 }}
-        exit={{ opacity: 0, y: reduce ? 0 : -4 }} transition={{ duration: reduce ? 0 : 0.24 }}
-        className="flex max-w-full items-center gap-2 rounded-full border border-foreground/15 bg-foreground/5 px-3 py-1 text-caption text-muted-foreground">
-        <span className="size-1.5 shrink-0 rounded-full bg-accent" />
-        <span className="truncate">{notice.text}</span>
-      </motion.div>}
-    </AnimatePresence>
-  </div>;
-}
-
 export function Caption({ compact = false }: { compact?: boolean }) {
   return <div className={cn("flex w-full shrink-0 flex-col items-center gap-1 px-4 text-center antialiased",
     compact ? "max-w-xl" : "mt-[clamp(2rem,8cqh,4.5rem)] max-w-[min(26rem,84%)] [@container_stage_(max-height:28rem)]:mt-3")}>
@@ -183,7 +154,6 @@ export function Caption({ compact = false }: { compact?: boolean }) {
         compact ? "h-[5.25rem] text-[1.32rem] leading-7" : "h-[6.75rem] text-[1.75rem] leading-9")}>
       <AgentLines compact={compact} />
     </div>
-    <ToolNotice />
   </div>;
 }
 
