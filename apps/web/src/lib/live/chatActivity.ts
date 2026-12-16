@@ -44,6 +44,8 @@ export interface ActiveStep {
   label: string;
   tone: ActivityTone;
   text: string;
+  /** A shell/command step: the orb takes its action colour only for this, not for every tool. */
+  command?: boolean;
 }
 
 const isPendingAcp = (p: Part): p is Part & { kind: "acp_tool" } =>
@@ -59,10 +61,12 @@ export function activeStep(parts: Part[], streaming: boolean): ActiveStep | null
   }
   if (last.kind === "tool") {
     if (last.done) return null;
-    return { kind: "tool", label: `${toolActive(last.tool, last.summary)}…`, tone: "terminal", text: last.summary ?? "" };
+    return { kind: "tool", label: `${toolActive(last.tool, last.summary)}…`, tone: "terminal", text: last.summary ?? "",
+      command: last.tool === "shell" || last.tool === "execute" };
   }
   if (isPendingAcp(last)) {
-    return { kind: "acp_tool", label: `${kindMeta(last.call.kind).active}: ${last.call.title}`, tone: "terminal", text: last.call.title };
+    return { kind: "acp_tool", label: `${kindMeta(last.call.kind).active}: ${last.call.title}`, tone: "terminal", text: last.call.title,
+      command: last.call.kind === "execute" };
   }
   return null;
 }
