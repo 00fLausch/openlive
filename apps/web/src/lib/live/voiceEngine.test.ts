@@ -377,6 +377,9 @@ it("a turn's word onsets run on across its segments", async () => {
 // ── talk over the reply: paused at once, cut only for words ─────────────────
 const second = new Float32Array(16000).fill(0.1);
 const frame = new Float32Array(512).fill(0.1); // one 32 ms VAD frame
+// A paused reply waits a beat before it goes on (RESUME_HOLD_MS), never pausing
+// and resuming again on the next syllable.
+const settle = () => new Promise((r) => setTimeout(r, 600));
 /** An engine mid-reply, and a record of what the surface and the player saw. */
 function overReply(phase = "speaking", h: Record<string, unknown> = {}) {
   const seen = { phases: [] as string[], sent: [] as string[], cuts: 0, held: false, flushed: 0 };
@@ -473,6 +476,7 @@ it("an enabled side-talk gate still decides before echo-checked speech cancels a
     expect(seen).toMatchObject({ cuts: 0, held: true });
     tts.heard = "did you feed the dog";
     await eng.onSpeechEnd(second);
+    await settle();
   });
   expect(seen).toMatchObject({ cuts: 0, held: false, sent: [] });
 });
@@ -485,6 +489,7 @@ it("a cough or a backchannel over the reply pauses it, then goes on from there",
     eng.onSpeechStart();
     expect(seen.held).toBe(true);
     await eng.onSpeechEnd(second);
+    await settle();
     expect(seen).toEqual({ phases: [], sent: [], cuts: 0, held: false, flushed: 0 });
     expect(eng.currentPhase()).toBe("speaking");
     expect(eng.epoch).toBe(epoch); // the reply's audio is not stale
@@ -535,6 +540,7 @@ it("an interim caption that lands after its segment ended decides nothing", asyn
   expect(seen.cuts).toBe(0);
   finish({ text: "Ha ha ha", at: [] });
   await ended;
+  await settle();
   expect(seen).toMatchObject({ cuts: 0, sent: [] });
   expect(eng.currentPhase()).toBe("speaking");
   tts.gate = Promise.resolve();
@@ -554,6 +560,7 @@ it("talk voiced past the cap cuts even before any words are in, however slow the
   expect(seen.cuts).toBe(0);
   open();
   await ended;
+  await settle();
   expect(eng.currentPhase()).toBe("speaking");
   tts.gate = Promise.resolve();
   eng.speakingStartAt = 0; // past the resumed voice's onset grace
@@ -705,6 +712,7 @@ it("while the agent works, a cough keeps it working and words stop it", async ()
   const a = overReply("thinking", flow);
   a.eng.onSpeechStart();
   await a.eng.onSpeechEnd(second);
+  await settle();
   expect(a.seen).toMatchObject({ phases: [], cuts: 0, held: false });
   expect(a.eng.currentPhase()).toBe("thinking");
   tts.heard = "stop that";
@@ -767,7 +775,7 @@ it("over the reply, another voice's first second lets the reply go on, and its w
   eng.onSpeechStart();
   expect(seen.held).toBe(true);
   for (let i = 0; i < 32; i++) eng.onFrame(frame, true); // 1024 ms voiced: the early verdict
-  await new Promise((r) => setTimeout(r, 0));
+  await settle();
   expect(seen.held).toBe(false);
   expect(eng.currentPhase()).toBe("speaking");
   for (let i = 0; i < 40; i++) eng.onFrame(frame, true); // past the backchannel cap: still no cut
@@ -1063,6 +1071,7 @@ it("side talk over the reply lets it go on, marked, however long it runs; talk t
     for (let i = 0; i < 100; i++) eng.onFrame(frame, true); // 3.2 s voiced: past the cap, the words decide
     expect(seen.cuts).toBe(0);
     await eng.onSpeechEnd(second);
+    await settle();
   });
   expect(asked).toEqual([[tts.heard, "The build passed.", undefined]]);
   expect(seen).toMatchObject({ sent: [], cuts: 0, held: false });

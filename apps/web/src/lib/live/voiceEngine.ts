@@ -82,6 +82,10 @@ const ONSET_GRACE_MS = 250;  // agent's own first syllable can't self-trigger ba
 const MIN_UTTER_SAMPLES = 16000 * 0.25; // ignore <0.25s blips
 const RMS_GATE = 0.006;      // reject near-silence; low enough to hear a soft talker
 const ECHO_TAIL_MS = 700;    // the reply's own voice still reaching the mic after its last audio (Bluetooth adds hundreds of ms)
+// A paused reply waits this long after a segment was let go before going on: a
+// mis-read voice or a short blip ends its segment and the next syllable only
+// pauses it again, which sounded like stuttering.
+const RESUME_HOLD_MS = 450;
 // vad-web 0.0.31 starts a segment preSpeechPadMs (default 800) before speech was
 // detected, in 512-sample (32 ms) frames: 25 of them plus the frame that tripped it.
 // A streamed utterance sends the same audio from the same point.
@@ -264,6 +268,7 @@ export class VoiceEngine {
   // Talk over the agent pauses its voice until the words say what it was: set
   // to the phase the surface still shows, null once it resumed or was cut.
   private tentative: EnginePhase | null = null;
+  private resumeTimer: ReturnType<typeof setTimeout> | null = null;
   private pausedAt = 0;
   private voicedMs = 0;                            // this segment's voiced time
   private hearing = false;                         // the VAD is inside a segment
@@ -534,6 +539,7 @@ export class VoiceEngine {
 
   // ── user speech ─────────────────────────────────────────────────────────
   private onSpeechStart() {
+    this.clearResume();
     this.segment++;
     this.checkingPlayback = false;
     this.overlapSamples = null;
@@ -1409,6 +1415,7 @@ export class VoiceEngine {
   // acceptingReply=false: the turn CONTINUES after the modal answer, so its follow-up
   // speech must still be voiced (that flag is barge-in only).
   private hush() {
+    this.clearResume();
     this.epoch++;
     this.ttsAbort?.abort();
     this.player.flush(this.epoch);
@@ -1423,6 +1430,7 @@ export class VoiceEngine {
   }
 
   private pauseReply() {
+    this.clearResume();
     if (this.tentative) return;
     this.tentative = this.phase;
     this.pausedAt = performance.now();
@@ -1430,10 +1438,23 @@ export class VoiceEngine {
     if (this.voicing) this.h.onAgentTiming?.(this.shownAt(this.voicing)); // the caption waits with the voice
   }
 
+  private clearResume() { if (this.resumeTimer) { clearTimeout(this.resumeTimer); this.resumeTimer = null; } }
+
   /** Nothing in the paused-over sound asked the agent to stop: go on from the
    *  same sample, in the same phase, the segment dropped. A later segment still
-   *  being heard or transcribed decides instead. */
+   *  being heard or transcribed decides instead. Waits a beat first, so a voice
+   *  judged other or a short blip that ends its segment does not resume the
+   *  voice just to pause it again on the next syllable. */
   private resumeReply() {
+    if (!this.tentative || this.resumeTimer) return;
+    const shown = this.tentative;
+    this.resumeTimer = setTimeout(() => {
+      this.resumeTimer = null;
+      if (this.stopped || !this.tentative || this.tentative !== shown) return;
+      this.resumeReplyNow();
+    }, RESUME_HOLD_MS);
+  }
+  private resumeReplyNow() {
     if (this.hearing || this.deferred.length) return;
     const shown = this.tentative!;
     this.tentative = null;
@@ -1549,6 +1570,7 @@ export class VoiceEngine {
     clearTimeout(this.announceTimer);
     clearTimeout(this.micWaitTimer);
     this.clearHold();
+    this.clearResume();
     this.ptt = false;
     void this.tape?.stop(0);
     this.tape = null;
