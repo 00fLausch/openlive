@@ -141,7 +141,7 @@ export function InCall(props: InCallProps) {
               <div ref={orbBox} className="relative flex h-[13.75rem] w-[13.75rem] max-w-full shrink-0 grow-0 basis-[13.75rem] items-center justify-center">
                 {orbSize > 0 && (
                   <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
-                    <div style={{ scale: Math.min(1, orbSize / ORB_BASE), transition: t.reduce ? undefined : "scale 520ms cubic-bezier(0.22,0.68,0.32,1)" }}>
+                    <div className="relative" style={{ scale: Math.min(1, orbSize / ORB_BASE), transition: t.reduce ? undefined : "scale 520ms cubic-bezier(0.22,0.68,0.32,1)" }}>
                       <StageOrb chatId={chatId} phase={phase} getLevels={getLevels} getBands={getBands} size={ORB_BASE} />
                     </div>
                   </div>
