@@ -1,4 +1,5 @@
 import { MobileViewport } from "./MobileViewport";
+import Script from "next/script";
 import type { Metadata, Viewport } from "next";
 import { connection } from "next/server";
 import { chatExists, readUiState } from "@openlive/db";
@@ -52,7 +53,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
       <head>
         {/* Before the first paint: the desktop shell says which look this window
             wears, so a glass window never flashes flat. lib/look.ts takes over. */}
-        <script dangerouslySetInnerHTML={{ __html: BOOT_LOOK }} />
+        <Script id="boot-look" strategy="beforeInteractive" dangerouslySetInnerHTML={{ __html: BOOT_LOOK }} />
       </head>
       <body className="h-full antialiased">
         <Providers saved={remembered()}>{children}</Providers>

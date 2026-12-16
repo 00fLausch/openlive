@@ -526,9 +526,12 @@ export const WAVE_ORB_STATES = {
   reconnecting: { speed: 0.5, warp: 1.8, ridgeAmt: 0.3, exposure: 1.05, amp: 0.6, envW: 1.2, ripple: 0.4, stutter: 1,
     colors: ["#8C9AB8", "#6A7FA6", "#7C86A8", "#56628A", "#C0C8D8", "#56628A"] },
   listening: { ...LISTENING,
-    colors: ["#C9FFB5", "#7BEA78", "#45D46A", "#227A55", "#F3FFF1", "#4FD87A"] },
+    colors: ["#FFE3B8", "#FFBE6B", "#FF9E45", "#A85A1E", "#FFF8F0", "#FFB25A"] },
   thinking: { ...THINKING,
     colors: ["#CFE6FF", "#6FB1FF", "#3D8BFF", "#1F4FA8", "#F4F9FF", "#5AA2FF"] },
+  // The chat's Reasoning sweep is green: the orb wears it while reasoning streams.
+  reasoning: { ...THINKING, speed: 0.9,
+    colors: ["#C9FFB5", "#7BEA78", "#45D46A", "#227A55", "#F3FFF1", "#4FD87A"] },
   speaking: SPEAKING,
   acting: { speed: 0.9, edgeGlow: 0.3, amp: 0.95, envW: 0.75, sweep: 1,
     colors: ["#FFB199", "#FF7A6B", "#FF5CB8", "#D94BFF", "#FFF0EC", "#FF6B8A"] },
@@ -561,7 +564,7 @@ export const srgb = (c: number) => (c <= 0.0031308 ? c * 12.92 : 1.055 * c ** (1
 const COAT_COLORS: Record<WaveOrbState, string> = {
   mark: "#BDABFF", off: "#A4ACBB", idle: "#FFF4E4",
   connecting: "#A6CEFF", loading: "#A6CEFF", reconnecting: "#B6C5D8",
-  listening: "#79E888", thinking: "#6FB1FF", speaking: "#FF7E70",
+  listening: "#FFB65C", thinking: "#6FB1FF", reasoning: "#79E888", speaking: "#FF7E70",
   acting: "#FF9FB5", error: "#F08B86", dictateIdle: "#D2DDA9",
   dictateListening: "#C1EF68", dictateProcessing: "#E3EE86",
 };

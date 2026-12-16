@@ -35,11 +35,14 @@ describe("wave orb colour", () => {
       lit.forEach((v, k) => expect(v).toBeGreaterThan(shadow[k]!));
     }
     const [r, g, b] = body("listening");
-    expect(g).toBeGreaterThan(r! * 2);
+    expect(r).toBeGreaterThan(g!);
     expect(g).toBeGreaterThan(b!);
     const [tr, tg, tb] = body("thinking");
     expect(tb).toBeGreaterThan(tg!);
     expect(tg).toBeGreaterThan(tr!);
+    const [gr, gg, gb] = body("reasoning");
+    expect(gg).toBeGreaterThan(gr! * 2);
+    expect(gg).toBeGreaterThan(gb!);
     const [sr, sg, sb] = body("speaking");
     expect(sr).toBeGreaterThan(sg!);
     expect(sr).toBeGreaterThan(sb!);

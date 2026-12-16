@@ -311,6 +311,6 @@ function StageOrb({ chatId, phase, ...rest }: { chatId: string; phase: LivePhase
   const msgs = useChat(chatId);
   const last = msgs[msgs.length - 1];
   const step = last && last.role === "assistant" && !last.done ? activeStep(last.parts, true) : null;
-  const acting = step?.command === true;
-  return <Orb phase={phase === "thinking" && acting ? "acting" : phase} {...rest} />;
+  const state = step?.kind === "reasoning" ? "reasoning" : step?.command ? "acting" : phase;
+  return <Orb phase={state} {...rest} />;
 }
