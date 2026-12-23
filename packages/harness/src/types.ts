@@ -115,6 +115,8 @@ export interface ModelInfo {
   cost?: { input: number; output: number }
   /** true when surfaced from the provider's own live endpoint (vs offline snapshot) */
   live?: boolean
+  /** the one model a Strata server has loaded: it answers whatever model was saved before a swap */
+  loaded?: boolean
 }
 
 /** Normalized streaming event emitted by every provider adapter. */

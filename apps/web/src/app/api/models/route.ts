@@ -40,6 +40,7 @@ export async function GET(req: Request) {
         maxOutput: m.maxOutput,
         reasoning: m.reasoning,
         vision: m.vision,
+        loaded: m.loaded,
         cost: m.cost,
       })),
     );

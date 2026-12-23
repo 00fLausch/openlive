@@ -134,7 +134,8 @@ export function ApiBar() {
   if (boundAgent) return null;
 
   const picked = settings?.liveModel ?? "";
-  const model = models.find((m) => m.id === (picked || running));
+  // Strata runs the model it has loaded, whatever was saved before a swap.
+  const model = models.find((m) => m.id === (picked || running)) ?? models.find((m) => m.loaded);
   const protocol = BUILTIN_PROVIDERS.find((p) => p.id === providerId)?.protocol;
   const efforts = ["auto", ...allowedEfforts(protocol, model?.reasoning ?? true)];
   const effort = efforts.find((e) => e === settings?.liveEffort) ?? "auto";
@@ -144,7 +145,7 @@ export function ApiBar() {
     <div className={cn("flex shrink-0 items-center gap-1.5", noDrag)}>
       <PillMenu icon={Cpu} title="Model" label={model?.display_name ?? (picked || running || "Recommended")}
         items={[{ id: "", label: "Recommended" }, ...models.map((m) => ({ id: m.id, label: m.display_name }))]}
-        current={picked} onPick={(id) => save.mutate({ liveModel: id })} footer={next} />
+        current={picked && (model?.id ?? picked)} onPick={(id) => save.mutate({ liveModel: id })} footer={next} />
       {efforts.length > 1 && (
         <PillMenu icon={Gauge} title="Effort" label={effortName(effort)} items={efforts.map((e) => ({ id: e, label: effortName(e) }))}
           current={effort} onPick={(id) => save.mutate({ liveEffort: id })} footer={next} />

@@ -18,6 +18,35 @@ async function run(p: ProviderInfo, r: ChatRequest) {
 const toolsSent = (fetch: ReturnType<typeof vi.fn>) =>
   fetch.mock.calls.map((c) => (JSON.parse(String(c[1].body)) as { tools?: unknown[] }).tools?.length ?? 0)
 
+describe("streamProvider on a Strata server", () => {
+  const missing = () => new Response("The model 'old' is not loaded; currently serving 'new'", { status: 404 })
+  const list = (data: unknown[]) => new Response(JSON.stringify({ data }), { status: 200 })
+  const serve = (data: unknown[]) => vi.fn().mockImplementation(async (url: string, init?: { body?: string }) =>
+    String(url).endsWith("/models") ? list(data) : JSON.parse(init!.body!).model === "new" ? ok() : missing())
+  const sent = (fetch: ReturnType<typeof vi.fn>) =>
+    fetch.mock.calls.filter((c) => c[1]?.body).map((c) => (JSON.parse(String(c[1].body)) as { model: string }).model)
+
+  it("answers on the loaded model when the saved one is not loaded", async () => {
+    const fetch = serve([{ id: "new", owned_by: "strata" }])
+    vi.stubGlobal("fetch", fetch)
+    expect(await run(provider("ollama", "openai-chat"), req("old"))).toContain("text")
+    expect(sent(fetch)).toEqual(["old", "new"])
+  })
+
+  it("keeps the error for a real Ollama, several models, or another provider", async () => {
+    for (const [id, data] of [
+      ["ollama", [{ id: "new", owned_by: "library" }]],
+      ["ollama", [{ id: "new", owned_by: "strata" }, { id: "b", owned_by: "strata" }]],
+      ["groq", [{ id: "new", owned_by: "strata" }]],
+    ] as const) {
+      const fetch = serve([...data])
+      vi.stubGlobal("fetch", fetch)
+      await expect(run(provider(id, "openai-chat"), req("old"))).rejects.toThrow(/HTTP 404/)
+      expect(sent(fetch)).toEqual(["old"])
+    }
+  })
+})
+
 describe("streamProvider without tools", () => {
   it("retries a 400 once without tools, then skips tools for that model", async () => {
     const fetch = vi.fn().mockResolvedValueOnce(refuse()).mockImplementation(async () => ok())

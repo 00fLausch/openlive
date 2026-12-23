@@ -35,7 +35,7 @@ export function ModelQuickPick({ onOpenSettings }: { onOpenSettings: () => void 
   });
 
   const effort = settings?.liveEffort ?? "auto";
-  const model = models.find((m) => m.id === settings?.liveModel);
+  const model = models.find((m) => m.id === settings?.liveModel) ?? models.find((m) => m.loaded);
   // Warn only on KNOWN-blind models (real metadata) with no vision model set.
   const blind = model?.vision === false && !settings?.visionModel;
   // Efforts the CURRENT provider/model supports — a non-reasoning model collapses
@@ -54,7 +54,7 @@ export function ModelQuickPick({ onOpenSettings }: { onOpenSettings: () => void 
       </Field>
 
       <Field label="Model" hint={hasKey ? undefined : <button onClick={onOpenSettings} className={linkClass}>Add a key →</button>}>
-        <Picker ariaLabel="Model" value={settings?.liveModel || ""}
+        <Picker ariaLabel="Model" value={settings?.liveModel ? model?.id ?? settings.liveModel : ""}
           onChange={(id) => save.mutate({ liveModel: id })}
           disabled={!hasKey || !models.length}
           placeholder={!hasKey ? "Add an API key to load models" : modelsLoading ? "Loading models…" : modelsError ? modelsError.message : models.length ? "Recommended" : "No models available"}

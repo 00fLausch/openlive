@@ -3,6 +3,7 @@ import type { ChatRequest, ProviderEvent, ProviderInfo } from "./types"
 import { streamAnthropic } from "./anthropic"
 import { streamOpenAIResponses } from "./openai-responses"
 import { streamOpenAIChat } from "./openai-chat"
+import { fetchLoadedModel } from "./models"
 
 export * from "./types"
 export * from "./effort"
@@ -27,7 +28,30 @@ export function streamProvider(
 ): AsyncGenerator<ProviderEvent> {
   if (provider.protocol === "anthropic")
     return streamAnthropic({ baseURL: provider.baseURL, apiKey, req, signal, quirks: provider.quirks })
+  if (provider.id === "ollama") return streamLoaded(provider, apiKey, req, signal)
   return streamOpenAICompatible(provider, apiKey, req, signal)
+}
+
+/** Strata answers 404 to the saved model once another one is loaded. The turn then runs once more on the loaded
+ *  model, before anything has streamed. Asked per refusal, never remembered: the next swap may come at any time. */
+async function* streamLoaded(
+  provider: ProviderInfo,
+  apiKey: string | undefined,
+  req: ChatRequest,
+  signal: AbortSignal,
+): AsyncGenerator<ProviderEvent> {
+  let started = false
+  try {
+    for await (const ev of streamOpenAICompatible(provider, apiKey, req, signal)) {
+      started = true
+      yield ev
+    }
+  } catch (e) {
+    if (started || signal.aborted || !(e instanceof Error) || !/^HTTP 404\b/.test(e.message)) throw e
+    const model = await fetchLoadedModel(provider.baseURL, apiKey)
+    if (!model || model === req.model) throw e
+    yield* streamOpenAICompatible(provider, apiKey, { ...req, model }, signal)
+  }
 }
 
 /** A server that cannot take tools (an Ollama model without them answers 400) still answers the turn: the

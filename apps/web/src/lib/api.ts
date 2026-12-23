@@ -2,7 +2,7 @@ import type { Provider, ChatMessage, HistoryWorkspace, ConnectorWire, ConnectorP
 import { providerKeyChanged, seedServerSettings, serverSettingsChanged } from "./settingChanges";
 
 export interface ModelInfo {
-  id: string; display_name: string; created_at?: string;
+  id: string; display_name: string; created_at?: string; loaded?: boolean;
   contextWindow?: number; maxOutput?: number; reasoning?: boolean; vision?: boolean;
   cost?: { input: number; output: number };
 }

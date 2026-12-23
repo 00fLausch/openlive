@@ -34,6 +34,15 @@ async function fetchAnthropic(baseURL: string, apiKey?: string): Promise<LiveMod
   return (json.data ?? []).map((m: any) => ({ id: m.id, name: m.display_name, raw: m }))
 }
 
+/** Strata serves exactly the model it has loaded and refuses every other name. */
+const strataLoaded = (live: LiveModel[]): string | undefined =>
+  live.length === 1 && live[0]!.raw?.owned_by === "strata" ? live[0]!.id : undefined
+
+/** The model a local Strata server has loaded now, or undefined when the server is something else or cannot be asked. */
+export async function fetchLoadedModel(baseURL: string, apiKey?: string): Promise<string | undefined> {
+  try { return strataLoaded(await fetchOpenAICompat(baseURL, apiKey)) } catch { return undefined }
+}
+
 function costFrom(meta: any, raw: any): { input: number; output: number } | undefined {
   if (meta?.cost && (meta.cost.input != null || meta.cost.output != null)) {
     return { input: meta.cost.input ?? 0, output: meta.cost.output ?? 0 }
@@ -90,8 +99,9 @@ export async function fetchModels(provider: ProviderInfo, apiKey?: string, onLiv
   if (!live.length) return (await getModels(provider.id, catalogId)).filter((m) => isChat(m.id, undefined))
 
   const meta = await catalogModels(catalogId)
+  const loaded = provider.id === "ollama" ? strataLoaded(live) : undefined
   return live
-    .map((l) => enrich(l, meta[l.id], provider.id))
+    .map((l) => ({ ...enrich(l, meta[l.id], provider.id), ...(l.id === loaded ? { loaded: true } : {}) }))
     .filter((m) => isChat(m.id, meta[m.id]))
     .sort((a, b) => a.name.localeCompare(b.name))
 }

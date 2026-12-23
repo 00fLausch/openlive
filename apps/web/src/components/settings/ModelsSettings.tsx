@@ -104,7 +104,7 @@ export function ModelsSettings() {
   });
 
   const provider = PROVIDERS.find((p) => p.id === providerId);
-  const model = models.find((m) => m.id === settings?.liveModel);
+  const model = models.find((m) => m.id === settings?.liveModel) ?? models.find((m) => m.loaded);
   const efforts = ["auto", ...allowedEfforts(provider?.protocol, model?.reasoning ?? true)];
   const effort = settings?.liveEffort ?? "auto";
 
@@ -162,7 +162,7 @@ export function ModelsSettings() {
             <div id="set-models-model">
               <ListRow label="Model" info={`Fetched live from ${provider?.name ?? "the provider"}. A fast one with vision suits voice best.`}>
                 <div className="min-w-0 flex-1 basis-56">
-                  <SearchSelect value={settings?.liveModel ?? ""} onChange={changeModel} options={options}
+                  <SearchSelect value={settings?.liveModel ? model?.id ?? settings.liveModel : ""} onChange={changeModel} options={options}
                     placeholder={models.length ? `Recommended: ${fallbackModel}` : "Add a key to load models…"}
                     disabled={!models.length} emptyText="No models match" />
                 </div>
