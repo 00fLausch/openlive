@@ -26,7 +26,7 @@ const samples = <const I extends { p50: string; p95?: string }>(into: I) =>
 
 // ── closed sets ───────────────────────────────────────────────────────────
 const PROVIDER_IDS = [
-  "anthropic", "openai", "minimax", "ollama", "ollama-cloud", "groq", "openrouter", "deepseek",
+  "anthropic", "openai", "minimax", "ollama", "ollama-cloud", "groq", "openrouter", "openuncensored", "deepseek",
   "mistral", "xai", "google", "together", "fireworks", "cerebras", "perplexity",
 ] as const;
 const AGENT_IDS = ["claude-code", "codex", "cursor", "opencode", "hermes", "gemini", "copilot", "kiro", "pi"] as const;

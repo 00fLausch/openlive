@@ -75,6 +75,7 @@ function enrich(l: LiveModel, meta: any, providerId: string): ModelInfo {
     // payload (OpenRouter ships `architecture.input_modalities`). undefined = unknown.
     vision:
       meta?.modalities?.input?.includes("image") ??
+      l.raw?.input_modalities?.includes?.("image") ??
       (l.raw?.architecture?.input_modalities?.includes?.("image") || undefined),
     cost: costFrom(meta, l.raw),
     live: true,
@@ -101,6 +102,7 @@ export async function fetchModels(provider: ProviderInfo, apiKey?: string, onLiv
   const meta = await catalogModels(catalogId)
   const loaded = provider.id === "ollama" ? strataLoaded(live) : undefined
   return live
+    .filter((l) => provider.id !== "openuncensored" || l.raw?.available !== false)
     .map((l) => ({ ...enrich(l, meta[l.id], provider.id), ...(l.id === loaded ? { loaded: true } : {}) }))
     .filter((m) => isChat(m.id, meta[m.id]))
     .sort((a, b) => a.name.localeCompare(b.name))

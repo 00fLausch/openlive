@@ -1,10 +1,32 @@
-import { describe, expect, it } from "vitest"
+import { describe, expect, it, vi } from "vitest"
+import { fetchModels } from "./models"
+import { defaultModel } from "./registry"
 import {
   BUILTIN_PROVIDERS, DEFAULT_OLLAMA_URL, isLoopbackUrl, normalizeOllamaUrl, resolveApiMode, unreachableMessage, withSettings,
   type StoredProvider,
 } from "./registry"
 
 const ollama = BUILTIN_PROVIDERS.find((p) => p.id === "ollama")!
+
+it("loads available OpenUncensored models with their image capabilities and a separate key", async () => {
+  const provider = BUILTIN_PROVIDERS.find((p) => p.id === "openuncensored")!
+  expect(provider).toMatchObject({ protocol: "openai-chat", envKeys: ["OPENUNCENSORED_API_KEY"] })
+  const request = vi.spyOn(globalThis, "fetch").mockResolvedValue(Response.json({ data: [
+    { id: "abliterated-large-flash", available: true, input_modalities: ["text", "image"] },
+    { id: "offline", available: false },
+    { id: "text-only", input_modalities: ["text"] },
+  ] }))
+  try {
+    const models = await fetchModels(provider, "test-key")
+    expect(request).toHaveBeenCalledWith("https://api.openuncensored.com/v1/models",
+      expect.objectContaining({ headers: { authorization: "Bearer test-key" } }))
+    expect(models.map(({ id, vision }) => [id, vision])).toEqual([
+      [defaultModel(provider.id), true], ["text-only", false],
+    ])
+  } finally {
+    request.mockRestore()
+  }
+})
 
 describe("normalizeOllamaUrl", () => {
   it("keeps the server root and tolerates what people paste", () => {

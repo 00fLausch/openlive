@@ -82,6 +82,13 @@ export const BUILTIN_PROVIDERS: BuiltinProvider[] = [
     catalogId: "openrouter",
   },
   {
+    id: "openuncensored",
+    name: "OpenUncensored",
+    protocol: "openai-chat",
+    baseURL: "https://api.openuncensored.com/v1",
+    envKeys: ["OPENUNCENSORED_API_KEY"],
+  },
+  {
     id: "deepseek",
     name: "DeepSeek",
     protocol: "openai-chat",
@@ -174,6 +181,7 @@ export const MODEL_SNAPSHOT: Record<string, string[]> = {
   // zero-click default (prefer fast + vision for voice+camera).
   groq: ["meta-llama/llama-4-scout-17b-16e-instruct", "llama-3.3-70b-versatile"],
   openrouter: ["google/gemini-2.5-flash", "anthropic/claude-sonnet-4.5"],
+  openuncensored: ["abliterated-large-flash", "mimo-v2.6-flash-abliterated"],
   deepseek: ["deepseek-v4-flash", "deepseek-v4-pro"], // -chat/-reasoner deprecated 2026-07-24
   mistral: ["mistral-large-latest", "mistral-small-latest"],
   xai: ["grok-4.5", "grok-4.3"], // grok-4 deprecated 2026-05-15

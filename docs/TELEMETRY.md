@@ -819,7 +819,7 @@ The Values cells link here for the long lists.
 
 ### Provider ids
 
-`anthropic`, `openai`, `minimax`, `ollama`, `ollama-cloud`, `groq`, `openrouter`, `deepseek`, `mistral`, `xai`, `google`, `together`, `fireworks`, `cerebras`, `perplexity`
+`anthropic`, `openai`, `minimax`, `ollama`, `ollama-cloud`, `groq`, `openrouter`, `openuncensored`, `deepseek`, `mistral`, `xai`, `google`, `together`, `fireworks`, `cerebras`, `perplexity`
 
 ### Coding agent ids
 
