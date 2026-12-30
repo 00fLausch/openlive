@@ -5,8 +5,8 @@ import { Eye, Brain, Zap, AlertTriangle, ChevronDown, KeyRound } from "lucide-re
 // Pure subpaths only — the barrel pulls in catalog/models (node:fs), which can't
 // bundle into this client component.
 import { BUILTIN_PROVIDERS } from "@openlive/harness/registry";
-import { allowedEfforts } from "@openlive/harness/types";
-import { effortName } from "@/components/live/SetupControls";
+import { effortChoices } from "@openlive/harness/types";
+import { apiEffortName } from "@/components/live/SetupControls";
 import { modelVision } from "@openlive/shared";
 import { api, type ModelInfo } from "@/lib/api";
 import { toast } from "@/lib/toast";
@@ -105,7 +105,7 @@ export function ModelsSettings() {
 
   const provider = PROVIDERS.find((p) => p.id === providerId);
   const model = models.find((m) => m.id === settings?.liveModel) ?? models.find((m) => m.loaded);
-  const efforts = ["auto", ...allowedEfforts(provider?.protocol, model?.reasoning ?? true)];
+  const efforts = effortChoices(provider?.protocol, model?.reasoning ?? true);
   const effort = settings?.liveEffort ?? "auto";
 
   const options: SearchOption[] = models.map((m) => {
@@ -125,7 +125,7 @@ export function ModelsSettings() {
 
   const changeModel = (id: string) => {
     const m = models.find((x) => x.id === id);
-    const eff = ["auto", ...allowedEfforts(provider?.protocol, m?.reasoning ?? true)];
+    const eff = effortChoices(provider?.protocol, m?.reasoning ?? true);
     const patch: Record<string, string> = { liveModel: id };
     if (effort !== "auto" && !eff.includes(effort)) patch.liveEffort = "auto";
     saveSetting.mutate(patch);
@@ -181,9 +181,9 @@ export function ModelsSettings() {
             </div>
 
             <div id="set-models-effort">
-              <ListRow label="Reasoning effort" info="Lowest keeps voice snappy. Higher thinks deeper but pauses longer before speaking.">
-                <Segmented label="Reasoning effort" value={effort} onChange={(liveEffort) => saveSetting.mutate({ liveEffort })} wrap
-                  options={efforts.map((e) => ({ id: e, label: e === "auto" ? `${effortName(e)} ✦` : effortName(e) }))} />
+              <ListRow label="Thinking" info="Off answers without thinking, on local and API models alike. The few models that can’t stop thinking get their lowest level instead. Higher levels think deeper but pause longer before speaking.">
+                <Segmented label="Thinking" value={effort} onChange={(liveEffort) => saveSetting.mutate({ liveEffort })} wrap
+                  options={efforts.map((e) => ({ id: e, label: e === "auto" ? `${apiEffortName(e, efforts)} ✦` : apiEffortName(e, efforts) }))} />
               </ListRow>
             </div>
 

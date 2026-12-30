@@ -771,7 +771,7 @@ These are the settings `setting_changed` can report, with the values each one ca
 | `api_provider` | The provider for API mode changed. The value is always `none` and the provider is the subject. | `none` | provider id |
 | `api_model` | The model for API mode changed or cleared. The model id is never sent. | `changed`, `cleared` | provider id |
 | `vision_model` | The vision model changed or cleared. The id is never sent. | `changed`, `cleared` | provider id |
-| `api_effort` | The reasoning effort for API mode. | `auto`, `low`, `medium`, `high`, `xhigh`, `max` | none |
+| `api_effort` | The reasoning effort for API mode. | `off`, `auto`, `low`, `medium`, `high`, `xhigh`, `max` | none |
 | `ollama_address` | Where Ollama runs: the default, another address on this computer, or a remote one. The address is never sent. | `default`, `local`, `remote` | none |
 | `agent_hidden` | A coding agent hidden from or shown in the lists. | `on`, `off` | agent id |
 | `provider_key` | A provider key added or removed. The key is never sent. | `added`, `removed` | provider id |

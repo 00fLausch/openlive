@@ -80,7 +80,7 @@ export const SETTINGS_INDEX: SettingsEntry[] = [
   { label: "Provider & API key", keywords: "byok key openai anthropic paste remove default", tab: "models", anchor: "set-models-provider" },
   { label: "Model", keywords: "llm live model vision reasoning default", tab: "models", anchor: "set-models-model" },
   { label: "Vision model", keywords: "camera screen images see", tab: "models", anchor: "set-models-vision" },
-  { label: "Reasoning effort", keywords: "thinking speed latency", tab: "models", anchor: "set-models-effort" },
+  { label: "Thinking", keywords: "reasoning effort off disable speed latency", tab: "models", anchor: "set-models-effort" },
 
   { label: "Language", keywords: `${LANGUAGE_WORDS} speak reply multilingual translate`, tab: "voice", anchor: "set-voice-language" },
   { label: "Voice", keywords: "speaker who speaks answers preview sample listen female male accent american british pick", tab: "voice", anchor: "set-voice-voice" },

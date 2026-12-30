@@ -223,6 +223,7 @@ export class RemoteSession {
       messages: this.messages,
       tools: [],
       maxTokens: MAX_TOKENS,
+      ...(resolved.effort === "off" && { thinkingOff: true }),
     }, ctrl.signal);
     const turn = await collectTurn(gen, (ev) => {
       if (ev.type !== "text_delta") return;

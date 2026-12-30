@@ -79,6 +79,7 @@ export async function* streamOpenAIChat(opts: {
   // reasoning_content regardless), so we don't send the mapped Effort.
   if (req.reasoningEffort) body.reasoning_effort = req.reasoningEffort
   if (req.maxTokens) body.max_tokens = req.maxTokens
+  Object.assign(body, req.extraBody)
 
   const res = await fetchWithRetry(
     `${baseURL.replace(/\/$/, "")}/chat/completions`,

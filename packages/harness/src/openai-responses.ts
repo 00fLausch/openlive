@@ -66,6 +66,7 @@ export async function* streamOpenAIResponses(opts: {
   if (req.reasoningEffort) body.reasoning = { effort: req.reasoningEffort }
   else if (req.effort) body.reasoning = { effort: EFFORT_MAP[req.effort], summary: "auto" }
   if (req.maxTokens) body.max_output_tokens = req.maxTokens
+  Object.assign(body, req.extraBody)
 
   const res = await fetchWithRetry(
     `${baseURL.replace(/\/$/, "")}/responses`,

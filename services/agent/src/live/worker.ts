@@ -40,7 +40,7 @@ const WORKER_MAX_STEPS = 5;
  *  activity streams to `emit` (so the UI shows it working); its text is NEVER
  *  spoken — only the final findings string is returned for the main agent to say. */
 export async function runWorker(task: string, emit: Emit, signal: AbortSignal): Promise<string> {
-  const { provider, model, apiKey } = resolveLive();
+  const { provider, model, apiKey, effort } = resolveLive();
   if (!model || (!apiKey && !provider.keyless)) return "(no model configured for the lookup)";
 
   const tools = new ToolSet(WORKER_TOOLS);
@@ -50,7 +50,7 @@ export async function runWorker(task: string, emit: Emit, signal: AbortSignal): 
     { role: "user", text: task },
   ];
   // Worker reasons as little as possible — we want its tool results, fast.
-  const reasoning = isReasoningModel(model) && provider.protocol === "openai" ? { reasoningEffort: "minimal" as const } : {};
+  const reasoning = effort === "off" ? { thinkingOff: true } : isReasoningModel(model) && provider.protocol === "openai" ? { reasoningEffort: "minimal" as const } : {};
   let narrations = 0;
 
   for (let step = 0; step < WORKER_MAX_STEPS; step++) {

@@ -87,7 +87,7 @@ const SETTINGS = {
   api_provider: { values: ["none"], subject: "provider" },
   api_model: { values: ["changed", "cleared"], subject: "provider" },
   vision_model: { values: ["changed", "cleared"], subject: "provider" },
-  api_effort: { values: ["auto", "low", "medium", "high", "xhigh", "max"] },
+  api_effort: { values: ["off", "auto", "low", "medium", "high", "xhigh", "max"] },
   ollama_address: { values: ["default", "local", "remote"] },
   agent_hidden: { values: ON_OFF, subject: "agent" },
   provider_key: { values: ["added", "removed"], subject: "provider" },

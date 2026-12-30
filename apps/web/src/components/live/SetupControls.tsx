@@ -30,10 +30,15 @@ export const THINK_HINT = "Lower answers faster";
  *  pick and Flow's brain. "auto" is whatever the lowest level the model supports
  *  is, which is why it reads as "Lowest" rather than as a setting of its own. */
 const EFFORT_NAMES: Record<string, string> = {
-  auto: "Lowest", low: "Low", medium: "Medium", high: "High", xhigh: "Very high", max: "Maximum",
+  off: "Off", auto: "Lowest", low: "Low", medium: "Medium", high: "High", xhigh: "Very high", max: "Maximum",
 };
 export const effortName = (effort: string): string =>
   EFFORT_NAMES[effort] ?? (effort ? effort[0]!.toUpperCase() + effort.slice(1) : "");
+
+/** An API-mode choice by name. Where a model has no levels, auto sends it nothing, so it is the model's
+ *  own default and may well think: calling that "Lowest" beside "Off" would be wrong. */
+export const apiEffortName = (effort: string, choices: readonly string[]): string =>
+  effort === "auto" && choices.length === 2 ? "Model default" : effortName(effort);
 
 /** The same steer, spelled out, under a reasoning control. Guidance only — we never
  *  silently override what the agent reports as its own current level. */

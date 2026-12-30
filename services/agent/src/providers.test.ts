@@ -44,7 +44,7 @@ describe("resolveLive", () => {
 });
 
 describe("liveReasoning", () => {
-  const live = (id: string, model: string, effort?: "low" | "high") => ({ provider: providerInfo(id)!, model, apiKey: null, effort });
+  const live = (id: string, model: string, effort?: "low" | "high" | "off") => ({ provider: providerInfo(id)!, model, apiKey: null, effort });
 
   it("sends no reasoning setting to a model without a reasoning channel", () => {
     expect(liveReasoning(live("ollama", "llama3.2", "high"))).toEqual({});
@@ -54,6 +54,11 @@ describe("liveReasoning", () => {
   it("keeps auto as thinking off, in each provider's own form", () => {
     expect(liveReasoning(live("openai", "gpt-5"))).toEqual({ reasoningEffort: "minimal" });
     expect(liveReasoning(live("anthropic", "claude-sonnet-4-6"))).toEqual({});
+  });
+
+  it("asks every model for thinking off, whatever its name says", () => {
+    for (const [id, model] of [["ollama", "qwen3.8-flash-next-iq3_s"], ["groq", "qwen/qwen3.8-27b"], ["anthropic", "claude-haiku-5-5"]] as const)
+      expect(liveReasoning(live(id, model, "off"))).toEqual({ thinkingOff: true });
   });
 
   it("passes a chosen effort through", () => {

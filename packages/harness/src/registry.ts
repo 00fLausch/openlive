@@ -1,5 +1,5 @@
 import { liveRecsFor } from "@openlive/shared"
-import { EFFORTS, type Effort, type ProviderInfo } from "./types"
+import { EFFORTS, type EffortChoice, type ProviderInfo } from "./types"
 
 /**
  * The built-in providers (15 at last count — see BUILTIN_PROVIDERS below).
@@ -257,7 +257,7 @@ export interface ApiMode {
   provider: BuiltinProvider
   model: string
   /** undefined is auto: the lowest the model takes. */
-  effort?: Effort
+  effort?: EffortChoice
   /** The chosen provider can run a turn: it is local, or it has a key. */
   ready: boolean
 }
@@ -284,7 +284,7 @@ export function resolveApiMode(s: ApiModeSettings, stored: StoredProvider[], env
   const recs = liveRecsFor(provider.id)
   const rec = recs.find((r) => r.default) ?? recs[0]
   const model = (owner && s.liveModel) || rec?.model || defaultModel(provider.id)
-  const effort = EFFORTS.find((e) => e === s.liveEffort)
+  const effort = s.liveEffort === "off" ? "off" : EFFORTS.find((e) => e === s.liveEffort)
   const ready = !!known && (!!provider.keyless || stored.some((r) => r.kind === provider.id && r.hasKey) || envKey(provider))
   return { provider, model, effort, ready }
 }

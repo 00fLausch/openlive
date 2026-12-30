@@ -116,6 +116,7 @@ describe("resolveApiMode", () => {
 
   it("reads effort, with auto and junk as undefined", () => {
     expect(resolveApiMode({ liveEffort: "high" }, []).effort).toBe("high")
+    expect(resolveApiMode({ liveEffort: "off" }, []).effort).toBe("off")
     expect(resolveApiMode({ liveEffort: "auto" }, []).effort).toBeUndefined()
     expect(resolveApiMode({ liveEffort: "ludicrous" }, []).effort).toBeUndefined()
   })

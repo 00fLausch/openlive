@@ -4,7 +4,7 @@ import { useRef } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Folder, Cpu, SlidersHorizontal, FolderOpen, Gauge } from "lucide-react";
 import { BUILTIN_PROVIDERS } from "@openlive/harness/registry";
-import { allowedEfforts } from "@openlive/harness/types";
+import { effortChoices } from "@openlive/harness/types";
 import { useLiveStore } from "@/lib/live/liveStore";
 import { setConversationFolder, setConversationModel, setConversationMode, recentFolders, cachedAgentMeta } from "@/lib/live/useLiveSession";
 import { useApiModeChoice } from "@/lib/live/useApiModeChoice";
@@ -14,7 +14,7 @@ import { toast } from "@/lib/toast";
 import { cn } from "@/lib/cn";
 import { menuItem, menuLabel, menuPanel, MenuCheck, useMenu, pill, Tooltip } from "@/components/ui";
 import { isDesktop, basename, bridge } from "@/lib/platform";
-import { effortName } from "./SetupControls";
+import { apiEffortName } from "./SetupControls";
 
 const noDrag = isDesktop ? "[-webkit-app-region:no-drag]" : "";
 
@@ -137,7 +137,7 @@ export function ApiBar() {
   // Strata runs the model it has loaded, whatever was saved before a swap.
   const model = models.find((m) => m.id === (picked || running)) ?? models.find((m) => m.loaded);
   const protocol = BUILTIN_PROVIDERS.find((p) => p.id === providerId)?.protocol;
-  const efforts = ["auto", ...allowedEfforts(protocol, model?.reasoning ?? true)];
+  const efforts = effortChoices(protocol, model?.reasoning ?? true);
   const effort = efforts.find((e) => e === settings?.liveEffort) ?? "auto";
   const next = <p className="px-2.5 pb-0.5 pt-1.5 text-caption text-faint">Applies from the next reply</p>;
 
@@ -147,7 +147,7 @@ export function ApiBar() {
         items={[{ id: "", label: "Recommended" }, ...models.map((m) => ({ id: m.id, label: m.display_name }))]}
         current={picked && (model?.id ?? picked)} onPick={(id) => save.mutate({ liveModel: id })} footer={next} />
       {efforts.length > 1 && (
-        <PillMenu icon={Gauge} title="Effort" label={effortName(effort)} items={efforts.map((e) => ({ id: e, label: effortName(e) }))}
+        <PillMenu icon={Gauge} title="Effort" label={effort === "off" ? "Thinking off" : apiEffortName(effort, efforts)} items={efforts.map((e) => ({ id: e, label: apiEffortName(e, efforts) }))}
           current={effort} onPick={(id) => save.mutate({ liveEffort: id })} footer={next} />
       )}
     </div>

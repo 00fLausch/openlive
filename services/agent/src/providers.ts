@@ -4,7 +4,7 @@ import {
 } from "@openlive/db";
 import {
   BUILTIN_PROVIDERS, envKeyFor, isReasoningModel, resolveApiMode, withSettings,
-  type ChatRequest, type ProviderInfo, type Effort,
+  type ChatRequest, type ProviderInfo, type EffortChoice,
 } from "@openlive/harness";
 
 // Provider-neutral resolution. Keys live in the DB `providers` table (kind =
@@ -48,7 +48,7 @@ export interface ResolvedLive {
   model: string;
   apiKey: string | null;
   /** User's effort override, or undefined = auto (lowest, for smoothest voice). */
-  effort?: Effort;
+  effort?: EffortChoice;
 }
 
 // Optional dedicated vision model (its own provider), used to SEE for a live
@@ -61,16 +61,19 @@ export function resolveVision(): ResolvedLive | null {
   if (!provider) return null;
   const apiKey = getProviderKey(providerId);
   if (!apiKey && !provider.keyless) return null;
-  return { provider, model, apiKey };
+  // Off means off for every model a turn waits on. A level is meant for the live model only.
+  return { provider, model, apiKey, ...(getSetting("liveEffort") === "off" && { effort: "off" as const }) };
 }
 
 /**
  * How hard a spoken turn thinks, in the form its provider accepts. Auto is
  * thinking off: OpenAI cannot switch it off, so it gets "minimal", and Anthropic
  * simply gets no thinking block. A model with no reasoning channel gets nothing,
- * because OpenAI and Ollama both reject a reasoning setting on one.
+ * because OpenAI and Ollama both reject a reasoning setting on one. Off is asked
+ * of every model, since a name like Qwen's does not say that it thinks.
  */
-export function liveReasoning({ provider, model, effort }: ResolvedLive): Pick<ChatRequest, "effort" | "reasoningEffort"> {
+export function liveReasoning({ provider, model, effort }: ResolvedLive): Pick<ChatRequest, "effort" | "reasoningEffort" | "thinkingOff"> {
+  if (effort === "off") return { thinkingOff: true };
   if (!isReasoningModel(model)) return {};
   if (provider.protocol === "openai") return { reasoningEffort: effort ?? "minimal" };
   return effort ? { effort } : {};

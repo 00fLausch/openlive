@@ -123,6 +123,7 @@ export async function* streamAnthropic(opts: {
     }
     // form === "none": send no thinking — the model rejects the parameter.
   }
+  Object.assign(body, req.extraBody)
 
   const res = await fetchWithRetry(
     `${baseURL.replace(/\/$/, "")}/messages`,

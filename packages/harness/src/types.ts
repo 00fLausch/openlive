@@ -19,6 +19,15 @@ export function allowedEfforts(protocol?: Protocol, reasoning = true): readonly 
   return EFFORTS
 }
 
+/** What a person can pick: a level, "auto" (the provider's lowest or default), or thinking off. */
+export type EffortChoice = Effort | "off"
+
+/** Every choice to offer for a model. Off is always among them: a local server's or a gateway's model
+ *  may think without anything in its name or metadata saying so. */
+export function effortChoices(protocol?: Protocol, reasoning = true): readonly string[] {
+  return ["off", "auto", ...allowedEfforts(protocol, reasoning)]
+}
+
 /** A pending or completed tool call as the model expressed it. */
 export interface ToolCall {
   id: string
@@ -59,6 +68,10 @@ export interface ChatRequest {
    *  for GPT-5, which the Effort enum doesn't expose). Takes precedence over
    *  `effort`; ignored by other providers. Used by live mode for lowest latency. */
   reasoningEffort?: string
+  /** Switch thinking off in the provider's own form (thinking-off.ts). Set instead of the two above. */
+  thinkingOff?: boolean
+  /** Fields for this provider's request body, as they go on the wire. */
+  extraBody?: Record<string, unknown>
   maxTokens?: number
   /** "none" keeps the tools defined (history may hold tool calls) but forbids
    *  calling one, so the model must answer in text. */

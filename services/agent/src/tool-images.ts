@@ -60,6 +60,7 @@ async function describe(eyes: ResolvedLive, said: string, images: ImagePart[], s
       model: eyes.model,
       tools: [],
       maxTokens: 800,
+      ...(eyes.effort === "off" && { thinkingOff: true }),
       messages: [
         { role: "system", text: DESCRIBE },
         { role: "user", text: said.slice(0, 1000), images },

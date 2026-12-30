@@ -14,6 +14,7 @@ Bilder an das Gehirn.
 | Sprachausgabe | Neue Engine-Familie **`fluffy`**: HTTP-Client auf den Fluffy-TTS-Server (`services/agent/src/voice/fluffy.ts`), engine-neutral — es gilt die dort getroffene Auswahl (z. B. OmniVoice), kein Modelloverride pro Aufruf. Standard für Deutsch. |
 | Handy-Remote | Neuer WS-Kanal `/remote` im Agent-Service (`services/agent/src/remote/`): Mikrofon-PCM rein, Antwort-Ton + Events raus. Die Remote-Seite selbst serviert der Agent unter `http://127.0.0.1:8787/remote` (`services/agent/src/remote/public/`) — mobil, dunkel, große Sprechblasen, Hold-to-Talk, Kamera-Kachel mit Umschalter. |
 | Voice-Loop | Server-seitig statt im Browser: Energie-VAD (`remote/vad.ts`, Hangover ~550 ms, 60-s-Cap), Satz-Trennung (`remote/sentence.ts`), Parakeet-Transkript, bestehender Turn-Runner als Gehirn, Satzweise Fluffy-TTS, Barge-in bricht laufende Antworten ab. |
+| Denken aus | Settings > Models > Thinking > Off, auch in der Leiste im Gespräch. Gilt für lokale Modelle und API-Modelle; Modelle, die das Denken nicht abschalten können, laufen auf ihrer niedrigsten Stufe (`packages/harness/src/thinking-off.ts`). |
 | Gehirn | Wird per `services/agent/scripts/seed-brain.ts` gesetzt (OpenAI-kompatibler Anbieter, z. B. lokales Strata über den `ollama`-Provider-Trick). |
 
 ## Starten

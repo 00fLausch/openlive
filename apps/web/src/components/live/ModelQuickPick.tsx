@@ -3,12 +3,12 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AlertCircle, Brain, Eye, Zap } from "lucide-react";
 import { BUILTIN_PROVIDERS } from "@openlive/harness/registry";
-import { allowedEfforts } from "@openlive/harness/types";
+import { effortChoices } from "@openlive/harness/types";
 import { api } from "@/lib/api";
 import { toast } from "@/lib/toast";
 import { useApiModeChoice } from "@/lib/live/useApiModeChoice";
 import { apiSummary } from "@/lib/live/howItRuns";
-import { HowItRuns, Field, Picker, AutoControl, ThinkNote, THINK_HINT, effortName } from "./SetupControls";
+import { HowItRuns, Field, Picker, AutoControl, ThinkNote, THINK_HINT, apiEffortName } from "./SetupControls";
 import { linkClass } from "@/components/ui";
 
 const PROVIDERS = BUILTIN_PROVIDERS.map((p) => ({ id: p.id, name: p.name, keyless: !!p.keyless, protocol: p.protocol }));
@@ -39,11 +39,11 @@ export function ModelQuickPick({ onOpenSettings }: { onOpenSettings: () => void 
   // Warn only on KNOWN-blind models (real metadata) with no vision model set.
   const blind = model?.vision === false && !settings?.visionModel;
   // Efforts the CURRENT provider/model supports — a non-reasoning model collapses
-  // this to just "Auto", so the control tracks the model instead of offering
+  // this to off and the model's default, so the control tracks the model instead of offering
   // levels it would silently ignore.
-  const efforts = ["auto", ...allowedEfforts(provider?.protocol, model?.reasoning ?? true)];
+  const efforts = effortChoices(provider?.protocol, model?.reasoning ?? true);
 
-  const summary = apiSummary(provider?.name, model?.display_name ?? (settings ? settings.liveModel || "Recommended" : undefined), settings && effortName(effort));
+  const summary = apiSummary(provider?.name, model?.display_name ?? (settings ? settings.liveModel || "Recommended" : undefined), settings && apiEffortName(effort, efforts));
 
   return (
     <HowItRuns summary={summary}>
@@ -79,11 +79,11 @@ export function ModelQuickPick({ onOpenSettings }: { onOpenSettings: () => void 
         )}
       </Field>
 
-      <Field label="Effort" hint={THINK_HINT}>
-        <AutoControl ariaLabel="Effort" value={effort} onChange={(v) => save.mutate({ liveEffort: v })}
+      <Field label="Thinking" hint={THINK_HINT}>
+        <AutoControl ariaLabel="Thinking" value={effort} onChange={(v) => save.mutate({ liveEffort: v })}
           options={efforts.map((e) => ({
             id: e,
-            name: effortName(e),
+            name: apiEffortName(e, efforts),
             starred: e === "auto",
           }))} />
         <ThinkNote />

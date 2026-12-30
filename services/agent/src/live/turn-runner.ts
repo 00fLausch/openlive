@@ -27,7 +27,7 @@ export async function describeFrames(v: ResolvedLive, userText: string, frames: 
     { role: "user", text: userText ? `The user said: "${userText}". What's visible?` : "What's visible right now?", images: frames.map((f) => ({ data: f.data, mime: f.mime })) },
   ];
   const turn = await collectTurn(
-    streamProvider(v.provider, v.apiKey ?? undefined, { model: v.model, messages, tools: [], maxTokens: 512 }, signal),
+    streamProvider(v.provider, v.apiKey ?? undefined, { model: v.model, messages, tools: [], maxTokens: 512, ...(v.effort === "off" && { thinkingOff: true }) }, signal),
     () => {}, // its text is not spoken; we fold the description into the live turn
   );
   return turn.text.trim();
@@ -88,13 +88,13 @@ export class LiveTurnRunner {
   async warm(signal: AbortSignal, lang?: LanguageCode): Promise<void> {
     let resolved;
     try { resolved = resolveLive(); } catch { return; }
-    const { provider, model, apiKey } = resolved;
+    const { provider, model, apiKey, effort } = resolved;
     if (!model || (!apiKey && !provider.keyless)) return;
     const toolDefs = toolSpecs(this.tools.list);
     this.system.text = CHAT.prompt(this.tools.list, lang);
     try {
       // maxTokens:1 — we only want the prefill (cache write); the output is discarded.
-      const gen = streamProvider(provider, apiKey ?? undefined, { model, messages: this.messages, tools: toolDefs, maxTokens: 1 }, signal);
+      const gen = streamProvider(provider, apiKey ?? undefined, { model, messages: this.messages, tools: toolDefs, maxTokens: 1, ...(effort === "off" && { thinkingOff: true }) }, signal);
       for await (const ev of gen) { void ev; if (signal.aborted) break; }
     } catch { /* cold first turn is the fallback */ }
   }

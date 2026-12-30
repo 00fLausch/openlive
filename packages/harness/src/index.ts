@@ -4,6 +4,7 @@ import { streamAnthropic } from "./anthropic"
 import { streamOpenAIResponses } from "./openai-responses"
 import { streamOpenAIChat } from "./openai-chat"
 import { fetchLoadedModel } from "./models"
+import { streamThinkingOff } from "./thinking-off"
 
 export * from "./types"
 export * from "./effort"
@@ -27,10 +28,13 @@ export function streamProvider(
   signal: AbortSignal,
 ): AsyncGenerator<ProviderEvent> {
   if (provider.protocol === "anthropic")
-    return streamAnthropic({ baseURL: provider.baseURL, apiKey, req, signal, quirks: provider.quirks })
+    return withThinking(provider, req, (r) => streamAnthropic({ baseURL: provider.baseURL, apiKey, req: r, signal, quirks: provider.quirks }))
   if (provider.id === "ollama") return streamLoaded(provider, apiKey, req, signal)
   return streamOpenAICompatible(provider, apiKey, req, signal)
 }
+
+const withThinking = (provider: ProviderInfo, req: ChatRequest, stream: (r: ChatRequest) => AsyncGenerator<ProviderEvent>) =>
+  req.thinkingOff ? streamThinkingOff(provider, req.model, (extraBody) => stream({ ...req, extraBody })) : stream(req)
 
 /** Strata answers 404 to the saved model once another one is loaded. The turn then runs once more on the loaded
  *  model, before anything has streamed. Asked per refusal, never remembered: the next swap may come at any time. */
@@ -62,10 +66,10 @@ async function* streamOpenAICompatible(
   req: ChatRequest,
   signal: AbortSignal,
 ): AsyncGenerator<ProviderEvent> {
-  const stream = (r: ChatRequest) =>
+  const stream = (asked: ChatRequest) => withThinking(provider, asked, (r) =>
     provider.protocol === "openai-chat"
       ? streamOpenAIChat({ baseURL: provider.baseURL, apiKey, req: r, signal })
-      : streamOpenAIResponses({ baseURL: provider.baseURL, apiKey, req: r, signal })
+      : streamOpenAIResponses({ baseURL: provider.baseURL, apiKey, req: r, signal }))
   const key = `${provider.baseURL}|${req.model}`
   const bare: ChatRequest = { ...req, tools: [], toolChoice: undefined }
   if (!req.tools.length || noTools.has(key)) return yield* stream(bare)
